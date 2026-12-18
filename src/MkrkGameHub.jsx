@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { QRCodeCanvas } from "qrcode.react";
-import { initializeApp, getApps } from "firebase/app";
+import { initializeApp, getApps, getApp } from "firebase/app";
 import {
   getFirestore,
   doc,
@@ -10,71 +9,88 @@ import {
   arrayUnion,
   serverTimestamp,
 } from "firebase/firestore";
+import { QRCodeCanvas } from "qrcode.react";
 import {
-  QrCode,
-  Users,
-  Trophy,
+  Tv,
+  Smartphone,
   Volume2,
   VolumeX,
   Play,
-  RotateCcw,
   Copy,
   Check,
+  RotateCcw,
   Sparkles,
-  Smartphone,
-  Tv,
-  Plus,
-  Minus,
+  Users,
+  Trophy,
+  Lock,
+  Unlock,
+  Send,
+  Snowflake,
+  SkipForward,
+  Maximize2,
+  X,
 } from "lucide-react";
 
-const MINI_GAMES = [
-  { id: "lottery", name: "القرعة (40 ثانية)", desc: "عدّ أسرع إجابات مع خيار باس وتجميد قصير" },
-  { id: "scratch", name: "اقشط واخسر", desc: "فئة بـ 6 تلميحات تبدأ من 70 نقطة" },
-  { id: "auction", name: "ورّط خويك", desc: "مزاد أرقام في 30 ثانية" },
-  { id: "cipher", name: "الشفره", desc: "تلميحات بكلمة واحدة لـ Spymasters" },
-  { id: "oscars", name: "الأوسكاري", desc: "شرح بدون كلام خلال 60 ثانية" },
-  { id: "hidden", name: "الجو المستخبي", desc: "تجميع إجابات توصل لمثل أو فيلم" },
-  { id: "telepathy", name: "التخاطر", desc: "تشابه أو اختلاف بين اللاعبين" },
-  { id: "coins", name: "وزّع يا ذيبان", desc: "توزيع قروش على الخيارات" },
-  { id: "pharaoh", name: "عون أو فرعون", desc: "تخمين رقمي وتعديل أو تثبيت الإجابة" },
-  { id: "shake", name: "شخلل", desc: "توزيع نسب على الخيارات" },
-  { id: "charades", name: "بدون كلام (المخاطرة)", desc: "تمثيل مع مخاطرة بنقاط مضاعفة" },
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+};
+
+const hasFirebaseConfig = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.projectId
+);
+
+const app = hasFirebaseConfig
+  ? getApps().length
+    ? getApp()
+    : initializeApp(firebaseConfig)
+  : null;
+const db = app ? getFirestore(app) : null;
+
+const GAMES = [
+  { id: "qr_40", title: "1. القرعة (40 ثانية)", desc: "عدّ أسرع إجابات مع خيار باس وتجميد قصير" },
+  { id: "scratch_lose", title: "2. اقشط واخسر", desc: "تلميحات متدرجة وكل تلميح يقلل النقاط" },
+  { id: "set_up_mate", title: "3. ورّط خويك", desc: "مزايدة على عدد العناصر أو التحديات" },
+  { id: "code_word", title: "4. الشفره", desc: "قادة الفرق يعطون كلمة سرية والبقية يخمنون" },
+  { id: "oscari", title: "5. الأوسكاري", desc: "تمثيل أو وصف سريع خلال 60 ثانية" },
+  { id: "hidden_vibe", title: "6. الجو المستخبي", desc: "اكتشف الحالة أو الشعور المخفي" },
+  { id: "telepathy", title: "7. التخاطر", desc: "تطابق الإجابات بين اللاعبين" },
+  { id: "dibyan", title: "8. وزّع يا ذيبان", desc: "توزيع نقاط ومخاطر بين الفريق" },
+  { id: "awn_pharaoh", title: "9. عون أو فرعون", desc: "قرار جريء: مساعدة أو انشقاق" },
+  { id: "shukhl", title: "10. شغل", desc: "سرعة بديهة وإجابات مباشرة" },
+  { id: "no_talk", title: "11. بدون كلام (المخاطرة)", desc: "إيماءات فقط بدون أي صوت" },
 ];
 
-const QUESTION_BANK = {
-  lottery: [
-    "تطبيقات جوال بدون جوال",
-    "مطاعم وجبات سريعة",
-    "لاعبو الدوري السعودي",
-    "أفلام ديزني",
+const QUESTIONS = {
+  qr_40: [
+    "أشياء تلقاها في شنطة سفر واحد رايح جدة",
+    "أكلات شعبية سعودية تبدأ بحرف الكاف أو الميم",
+    "أعذار مشهورة للتأخير على الدوام",
+    "أشياء لو شفتها في الثلاجة تعرف إن البيت فاضي",
   ],
-  scratch: [
-    {
-      category: "دولة",
-      hints: ["جزيرة وقارة", "لغتها الإنجليزية", "فيها كانغر", "سيدني", "أوبرا", "نصف الكرة الجنوبي"],
-      answer: "أستراليا",
-    },
-    {
-      category: "أكلة",
-      hints: ["شعبية", "تُطبخ باللبن", "مشهورة في الأردن", "جميد", "لحم", "أرز"],
-      answer: "المنسف",
-    },
+  scratch_lose: [
+    { hint1: "مدينة ساحلية", hint2: "تشتهر بالواجهة البحرية والكورنيش", hint3: "بوابة الحرمين", answer: "جدة" },
+    { hint1: "أداة مطبخ", hint2: "تستخدم للتقليب السريع", hint3: "غالباً خشب أو سيليكون", answer: "ملعقة" },
   ],
-  auction: ["كم تقدر تعدد وحدات قياس في 30 ثانية؟", "كم نوع باستا تقدر تقول في 30 ثانية؟"],
-  cipher: ["بنشر", "شيك", "سنافر", "مفتاحه"],
-  oscars: ["برج الساعة", "طبيب جراح", "بينوكيو", "شاطئ"],
-  hidden: ["عكس كل + عاصمة إيطاليا = ؟", "أكبر من الرقعة + مثل شعبي = ؟"],
-  telepathy: ["أفضل وجبة سريعة للدوام؟", "أكثر شيء تحبه في السفر؟"],
-  coins: ["ما هي عاصمة السعودية؟"],
-  pharaoh: ["سنة تأسيس يوتيوب؟", "كم عدد أهداف كأس العالم في أول نسخة؟"],
-  shake: ["وش تهدي خويك في مناسبة؟"],
-  charades: ["أغنية ثلاث كلمات عربية", "سنافر", "نسيم الليل"],
+  code_word: ["صحراء 3", "بحر 2", "ليل 4", "سفر 2"],
+  oscari: ["إطفاء حريق بدون ماء", "محاولة فتح باب مقفل بمفتاح غلط", "أكل شوربة ساخنة جداً"],
+  hidden_vibe: ["متوتر قبل اختبار", "فرحان فجأة", "نعسان في اجتماع"],
+  telepathy: ["أفضل لون للسيارة", "أكثر وجبة تطلبها آخر الليل", "أشهر فيلم عربي"],
+  dibyan: ["وزّع 100 نقطة على 3 لاعبين بدون تساوي", "خصم 50 نقطة من أعلى لاعب"],
+  awn_pharaoh: ["تساعد خويك وتقاسم النقاط أم تنفرد بالغنيمة؟", "تكشف السر أم تغطي عليه؟"],
+  shukhl: ["اذكر 3 رياضات بكرة", "اذكر 3 عواصم عربية"],
+  no_talk: ["ركوب دراجة نارية", "صيد سمك", "تنس طاولة"],
 };
 
 function useSoundEffects(enabled) {
   const ctxRef = useRef(null);
+
   const playTone = (freq = 520, duration = 0.14, type = "triangle") => {
-    if (!enabled) return;
+    if (!enabled || typeof window === "undefined") return;
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!ctxRef.current) ctxRef.current = new AudioCtx();
@@ -83,378 +99,428 @@ function useSoundEffects(enabled) {
       const gain = ctx.createGain();
       osc.type = type;
       osc.frequency.value = freq;
-      gain.gain.value = 0.12;
+      gain.gain.setValueAtTime(0.12, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start();
       osc.stop(ctx.currentTime + duration);
-    } catch {}
+    } catch {
+      // تجاهل أخطاء الصوت في المتصفحات المقيدة
+    }
   };
-  return { playTone };
+
+  return {
+    click: () => playTone(600, 0.08, "sine"),
+    point: () => playTone(880, 0.18, "triangle"),
+    freeze: () => playTone(240, 0.35, "sawtooth"),
+    buzz: () => playTone(160, 0.28, "square"),
+  };
 }
 
-function getFirebaseDb() {
-  const config = {
-    apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-    storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-    messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-    appId: import.meta.env.VITE_FIREBASE_APP_ID,
-  };
-  if (!config.apiKey || !config.projectId) return null;
-  const app = getApps().length ? getApps()[0] : initializeApp(config);
-  return getFirestore(app);
-}
-
-function randomCode() {
+function makeRoomCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   return Array.from({ length: 5 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
 }
 
+const FALLBACK_CSS = `
+  .mkrk-shell { min-height: 100vh; background: #090b10; color: #f8fafc; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; direction: rtl; }
+  .mkrk-container { max-width: 1180px; margin: 0 auto; padding: 20px; }
+  .mkrk-card { background: #121622; border: 1px solid #242b3d; border-radius: 18px; padding: 18px; box-shadow: 0 12px 32px rgba(0,0,0,0.35); }
+  .mkrk-btn { display: inline-flex; align-items: center; gap: 8px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; padding: 10px 14px; border-radius: 12px; cursor: pointer; font-weight: 600; transition: 0.15s ease; }
+  .mkrk-btn:hover { background: #334155; }
+  .mkrk-btn-primary { background: #f59e0b; color: #090b10; border-color: #fbbf24; }
+  .mkrk-btn-primary:hover { background: #fbbf24; }
+  .mkrk-pill { border: 1px solid #2a3348; background: #151b29; color: #cbd5e1; padding: 8px 12px; border-radius: 999px; cursor: pointer; font-size: 13px; white-space: nowrap; }
+  .mkrk-pill-active { background: #f59e0b; color: #090b10; border-color: #fbbf24; font-weight: 700; }
+  .mkrk-input { width: 100%; background: #0b0e16; color: #f8fafc; border: 1px solid #334155; border-radius: 12px; padding: 11px 14px; font-size: 15px; }
+  .mkrk-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .mkrk-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .mkrk-qr-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.82); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 20px; }
+`;
+
 export default function MkrkGameHub() {
-  const urlParams = useMemo(() => new URLSearchParams(window.location.search), []);
-  const initialRoom = (urlParams.get("room") || "").toUpperCase();
-  const initialRole = urlParams.get("role") === "player" ? "player" : "host";
+  const params = useMemo(() => new URLSearchParams(window.location.search), []);
+  const initialRoom = (params.get("room") || "U9LQE").toUpperCase();
+  const initialRole = params.get("role") === "player" ? "player" : "host";
 
   const [role, setRole] = useState(initialRole);
-  const [roomCode, setRoomCode] = useState(initialRoom || randomCode());
-  const [playerName, setPlayerName] = useState("");
-  const [playerId] = useState(() => "p_" + Math.random().toString(36).slice(2, 8));
+  const [roomCode, setRoomCode] = useState(initialRoom);
   const [soundOn, setSoundOn] = useState(true);
   const [copied, setCopied] = useState(false);
-  const [roomData, setRoomData] = useState({
-    gameId: "lottery",
-    round: 1,
-    timer: 40,
-    hintsRevealed: 1,
-    buzzQueue: [],
-    players: {},
-    secretAnswer: "",
-    lastAction: "",
+  const [showQrModal, setShowQrModal] = useState(false);
+
+  const [playerName, setPlayerName] = useState("");
+  const [playerId, setPlayerId] = useState(() => {
+    const saved = localStorage.getItem("mkrk_pid");
+    if (saved) return saved;
+    const next = "p_" + Math.random().toString(36).slice(2, 8);
+    localStorage.setItem("mkrk_pid", next);
+    return next;
   });
-  const [localAnswer, setLocalAnswer] = useState("");
-  const [coinAlloc, setCoinAlloc] = useState([5, 3, 2, 0]);
-  const [statusMsg, setStatusMsg] = useState("");
+  const [answerText, setAnswerText] = useState("");
+  const [bidValue, setBidValue] = useState(3);
+  const [spymasterOpen, setSpymasterOpen] = useState(false);
 
-  const { playTone } = useSoundEffects(soundOn);
-  const db = useMemo(() => getFirebaseDb(), []);
-  const isOnline = Boolean(db);
+  const [roomData, setRoomData] = useState({
+    gameId: "qr_40",
+    questionIndex: 0,
+    timer: 40,
+    running: false,
+    frozenUntil: 0,
+    locked: false,
+    players: [],
+    submissions: [],
+    highestBid: { playerId: "", name: "", value: 0 },
+    hintLevel: 1,
+  });
 
-  const joinUrl = useMemo(() => {
-    const base = `${window.location.origin}${window.location.pathname}`;
-    return `${base}?room=${roomCode}&role=player`;
-  }, [roomCode]);
+  const sfx = useSoundEffects(soundOn);
+
+  const joinUrl = `${window.location.origin}?room=${encodeURIComponent(roomCode)}&role=player`;
+  const activeGame = GAMES.find((g) => g.id === roomData.gameId) || GAMES[0];
+  const gameQuestions = QUESTIONS[roomData.gameId] || QUESTIONS.qr_40;
+  const currentQuestion = gameQuestions[roomData.questionIndex % gameQuestions.length];
+
+  const roomRef = useMemo(() => (db ? doc(db, "rooms", roomCode) : null), [roomCode]);
 
   useEffect(() => {
-    if (!db || !roomCode) return;
-    const roomRef = doc(db, "mkrk_rooms", roomCode);
+    if (!roomRef) return;
     const unsub = onSnapshot(roomRef, (snap) => {
       if (snap.exists()) {
         setRoomData((prev) => ({ ...prev, ...snap.data() }));
       }
     });
     return () => unsub();
-  }, [db, roomCode]);
+  }, [roomRef]);
 
   useEffect(() => {
-    if (role !== "host" || roomData.timer <= 0) return;
+    if (!roomData.running) return;
     const id = setInterval(() => {
       setRoomData((prev) => {
-        const nextTimer = Math.max(0, (prev.timer || 0) - 1);
-        if (db && roomCode) {
-          updateDoc(doc(db, "mkrk_rooms", roomCode), { timer: nextTimer }).catch(() => {});
+        if (!prev.running) return prev;
+        const now = Date.now();
+        if (prev.frozenUntil && now < prev.frozenUntil) return prev;
+        const nextTimer = Math.max(0, (prev.timer ?? 40) - 1);
+        if (roomRef && role === "host") {
+          updateDoc(roomRef, {
+            timer: nextTimer,
+            running: nextTimer > 0,
+          }).catch(() => {});
         }
-        return { ...prev, timer: nextTimer };
+        return { ...prev, timer: nextTimer, running: nextTimer > 0 };
       });
     }, 1000);
     return () => clearInterval(id);
-  }, [role, roomData.timer, db, roomCode]);
+  }, [roomData.running, roomRef, role]);
 
-  const syncRoom = async (patch) => {
-    setRoomData((prev) => ({ ...prev, ...patch }));
-    if (!db || !roomCode) return;
-    const ref = doc(db, "mkrk_rooms", roomCode);
-    await setDoc(ref, { ...patch, updatedAt: serverTimestamp() }, { merge: true });
+  const ensureRoom = async (code = roomCode) => {
+    if (!db) return;
+    const ref = doc(db, "rooms", code);
+    await setDoc(
+      ref,
+      {
+        code,
+        gameId: "qr_40",
+        questionIndex: 0,
+        timer: 40,
+        running: false,
+        frozenUntil: 0,
+        locked: false,
+        hintLevel: 1,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
   };
 
-  const createRoom = async () => {
-    const code = randomCode();
-    setRoomCode(code);
-    const initial = {
-      gameId: "lottery",
-      round: 1,
-      timer: 40,
-      hintsRevealed: 1,
-      buzzQueue: [],
-      players: {},
-      secretAnswer: "",
-      lastAction: "تم إنشاء الغرفة",
-    };
-    setRoomData(initial);
-    if (db) {
-      await setDoc(doc(db, "mkrk_rooms", code), { ...initial, createdAt: serverTimestamp() });
+  const createNewRoom = async () => {
+    sfx.click();
+    const next = makeRoomCode();
+    setRoomCode(next);
+    await ensureRoom(next);
+  };
+
+  const selectGame = async (gameId) => {
+    sfx.click();
+    const defaultTimer = gameId === "oscari" ? 60 : 40;
+    setRoomData((prev) => ({
+      ...prev,
+      gameId,
+      questionIndex: 0,
+      timer: defaultTimer,
+      running: false,
+      hintLevel: 1,
+      submissions: [],
+    }));
+    if (roomRef) {
+      await setDoc(
+        roomRef,
+        {
+          gameId,
+          questionIndex: 0,
+          timer: defaultTimer,
+          running: false,
+          hintLevel: 1,
+          submissions: [],
+        },
+        { merge: true }
+      );
     }
-    playTone(660, 0.16);
-    setStatusMsg(`تم إنشاء الغرفة ${code}`);
   };
 
-  const joinRoom = async () => {
-    const cleanName = playerName.trim() || "لاعب";
-    const updatedPlayers = {
-      ...(roomData.players || {}),
-      [playerId]: { name: cleanName, score: roomData.players?.[playerId]?.score || 0 },
+  const startTimer = async (seconds) => {
+    sfx.click();
+    const t = seconds ?? roomData.timer ?? 40;
+    setRoomData((prev) => ({ ...prev, timer: t, running: true, frozenUntil: 0 }));
+    if (roomRef) {
+      await setDoc(roomRef, { timer: t, running: true, frozenUntil: 0 }, { merge: true });
+    }
+  };
+
+  const nextQuestion = async () => {
+    sfx.click();
+    const nextIdx = (roomData.questionIndex || 0) + 1;
+    setRoomData((prev) => ({ ...prev, questionIndex: nextIdx, submissions: [], hintLevel: 1 }));
+    if (roomRef) {
+      await setDoc(
+        roomRef,
+        { questionIndex: nextIdx, submissions: [], hintLevel: 1 },
+        { merge: true }
+      );
+    }
+  };
+
+  const toggleLock = async () => {
+    sfx.click();
+    const nextLock = !roomData.locked;
+    setRoomData((prev) => ({ ...prev, locked: nextLock }));
+    if (roomRef) await setDoc(roomRef, { locked: nextLock }, { merge: true });
+  };
+
+  const awardPoints = async (targetId, delta) => {
+    sfx.point();
+    const updated = (roomData.players || []).map((p) =>
+      p.id === targetId ? { ...p, score: (p.score || 0) + delta } : p
+    );
+    setRoomData((prev) => ({ ...prev, players: updated }));
+    if (roomRef) await setDoc(roomRef, { players: updated }, { merge: true });
+  };
+
+  const joinRoomAsPlayer = async (e) => {
+    e.preventDefault();
+    const cleanName = playerName.trim();
+    if (!cleanName) return;
+    sfx.point();
+    const playerObj = { id: playerId, name: cleanName, score: 0 };
+    const existing = (roomData.players || []).some((p) => p.id === playerId);
+    const nextPlayers = existing
+      ? (roomData.players || []).map((p) => (p.id === playerId ? { ...p, name: cleanName } : p))
+      : [...(roomData.players || []), playerObj];
+
+    setRoomData((prev) => ({ ...prev, players: nextPlayers }));
+    if (roomRef) {
+      await setDoc(roomRef, { players: nextPlayers }, { merge: true });
+    }
+  };
+
+  const sendAnswer = async (e) => {
+    e.preventDefault();
+    if (roomData.locked || !answerText.trim()) return;
+    sfx.click();
+    const entry = {
+      id: Date.now().toString(36),
+      playerId,
+      name: playerName.trim() || "لاعب",
+      text: answerText.trim(),
     };
-    await syncRoom({ players: updatedPlayers, lastAction: `انضم ${cleanName}` });
-    playTone(580, 0.14);
-    setStatusMsg(`أهلًا ${cleanName}، تم ربط جوالك بالغرفة ${roomCode}`);
+    setAnswerText("");
+    setRoomData((prev) => ({ ...prev, submissions: [...(prev.submissions || []), entry] }));
+    if (roomRef) {
+      await updateDoc(roomRef, { submissions: arrayUnion(entry) }).catch(async () => {
+        await setDoc(roomRef, { submissions: [...(roomData.submissions || []), entry] }, { merge: true });
+      });
+    }
   };
 
-  const sendBuzz = async () => {
-    const cleanName = playerName.trim() || roomData.players?.[playerId]?.name || "لاعب";
-    const entry = `${cleanName} (${new Date().toLocaleTimeString("ar-SA", { minute: "2-digit", second: "2-digit" })})`;
-    await syncRoom({
-      buzzQueue: arrayUnion(entry),
-      lastAction: `ضغط الزر: ${cleanName}`,
-    });
-    playTone(880, 0.2, "square");
+  const triggerPassFreeze = async () => {
+    sfx.freeze();
+    const frozenUntil = Date.now() + 3000;
+    setRoomData((prev) => ({ ...prev, frozenUntil }));
+    if (roomRef) await setDoc(roomRef, { frozenUntil }, { merge: true });
   };
 
-  const adjustScore = async (pid, delta) => {
-    const current = roomData.players?.[pid];
-    if (!current) return;
-    const players = {
-      ...roomData.players,
-      [pid]: { ...current, score: Math.max(0, (current.score || 0) + delta) },
+  const submitBid = async () => {
+    sfx.point();
+    const nextBid = {
+      playerId,
+      name: playerName.trim() || "لاعب",
+      value: Number(bidValue) || 1,
     };
-    await syncRoom({ players });
-    playTone(delta > 0 ? 740 : 280, 0.12);
+    setRoomData((prev) => ({ ...prev, highestBid: nextBid }));
+    if (roomRef) await setDoc(roomRef, { highestBid: nextBid }, { merge: true });
   };
-
-  const currentGame = MINI_GAMES.find((g) => g.id === roomData.gameId) || MINI_GAMES[0];
-  const playersList = Object.entries(roomData.players || {});
 
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(joinUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
-    } catch {}
+    } catch {
+      setCopied(false);
+    }
   };
 
+  const isFrozen = Boolean(roomData.frozenUntil && Date.now() < roomData.frozenUntil);
+
   return (
-    <div dir="rtl" className="min-h-screen bg-slate-950 text-slate-100 p-4 md:p-6">
-      <div className="max-w-6xl mx-auto space-y-6">
-        <header className="flex flex-wrap items-center justify-between gap-4 bg-slate-900/90 border border-amber-500/30 rounded-2xl p-4 shadow-lg">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-center text-amber-300">
-              <Sparkles className="w-6 h-6" />
+    <div className="mkrk-shell min-h-screen bg-slate-950 text-slate-50">
+      <style>{FALLBACK_CSS}</style>
+
+      <div className="mkrk-container max-w-6xl mx-auto p-5 space-y-5">
+        <header className="mkrk-card mkrk-row bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-amber-400" />
+              <h1 className="text-2xl font-black tracking-tight">مكرك - MKRK</h1>
             </div>
-            <div>
-              <h1 className="text-2xl font-black text-amber-300">مكرك - MKRK</h1>
-              <p className="text-xs text-slate-400">
-                {isOnline ? "متصل بـ Firebase Firestore (مزامنة حية)" : "وضع محلي/تجريبي (أضف مفاتيح Firebase في Vercel للمزامنة الحية)"}
-              </p>
-            </div>
+            <p className="text-xs text-slate-400">
+              {db
+                ? "متصل بـ Firebase Firestore (مزامنة حية)"
+                : "وضع محلي (أضف مفاتيح VITE_FIREBASE_* في Vercel للمزامنة الحية)"}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
+              type="button"
               onClick={() => setRole("host")}
-              className={`px-3.5 py-2 rounded-xl text-sm font-bold flex items-center gap-2 ${
-                role === "host" ? "bg-amber-400 text-slate-950" : "bg-slate-800 text-slate-200"
-              }`}
+              className={`mkrk-btn ${role === "host" ? "mkrk-btn-primary" : ""}`}
             >
               <Tv className="w-4 h-4" /> شاشة الهوست
             </button>
             <button
+              type="button"
               onClick={() => setRole("player")}
-              className={`px-3.5 py-2 rounded-xl text-sm font-bold flex items-center gap-2 ${
-                role === "player" ? "bg-cyan-400 text-slate-950" : "bg-slate-800 text-slate-200"
-              }`}
+              className={`mkrk-btn ${role === "player" ? "mkrk-btn-primary" : ""}`}
             >
               <Smartphone className="w-4 h-4" /> تحكم الجوال
             </button>
             <button
+              type="button"
               onClick={() => setSoundOn((s) => !s)}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300"
-              title="الصوت"
+              className="mkrk-btn"
+              aria-label="الصوت"
             >
-              {soundOn ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+              {soundOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
             </button>
           </div>
         </header>
 
-        {statusMsg && (
-          <div className="bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 rounded-xl px-4 py-2.5 text-sm">
-            {statusMsg}
+        <section className="mkrk-card mkrk-row bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div>
+              <div className="text-xs text-slate-400">كود الغرفة</div>
+              <div className="text-2xl font-extrabold text-amber-400 tracking-widest">{roomCode}</div>
+            </div>
+            <button type="button" onClick={createNewRoom} className="mkrk-btn">
+              <Play className="w-4 h-4" /> غرفة جديدة
+            </button>
+            <button type="button" onClick={copyLink} className="mkrk-btn">
+              {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+              {copied ? "تم النسخ" : "نسخ الرابط"}
+            </button>
+            <button type="button" onClick={() => setShowQrModal(true)} className="mkrk-btn">
+              <Maximize2 className="w-4 h-4" /> تكبير الباركود
+            </button>
           </div>
-        )}
+
+          <div className="flex items-center gap-3">
+            <div className="bg-white p-2 rounded-xl">
+              <QRCodeCanvas value={joinUrl} size={76} />
+            </div>
+            <div className="text-xs text-slate-300 max-w-[200px]">
+              امسح الباركود من الجوال للدخول المباشر إلى الغرفة <strong>{roomCode}</strong>.
+            </div>
+          </div>
+        </section>
+
+        <div className="flex gap-2 overflow-x-auto pb-2">
+          {GAMES.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              onClick={() => selectGame(g.id)}
+              className={`mkrk-pill ${roomData.gameId === g.id ? "mkrk-pill-active" : ""}`}
+            >
+              {g.title}
+            </button>
+          ))}
+        </div>
 
         {role === "host" ? (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <section className="lg:col-span-2 space-y-5">
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <span className="text-xs text-slate-400">كود الغرفة</span>
-                    <div className="text-3xl font-black tracking-widest text-amber-300">{roomCode}</div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={createRoom}
-                      className="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 font-bold text-sm flex items-center gap-2"
-                    >
-                      <Play className="w-4 h-4" /> غرفة جديدة
-                    </button>
-                    <button
-                      onClick={copyLink}
-                      className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm flex items-center gap-2"
-                    >
-                      {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                      {copied ? "تم النسخ" : "نسخ الرابط"}
-                    </button>
-                  </div>
+          <div className="mkrk-grid-2">
+            <section className="mkrk-card space-y-4">
+              <div className="mkrk-row">
+                <div>
+                  <h2 className="text-xl font-bold">{activeGame.title}</h2>
+                  <p className="text-sm text-slate-400">{activeGame.desc}</p>
                 </div>
-
-                <div className="flex flex-wrap gap-2 overflow-x-auto pb-1">
-                  {MINI_GAMES.map((g, idx) => (
-                    <button
-                      key={g.id}
-                      onClick={() =>
-                        syncRoom({
-                          gameId: g.id,
-                          round: idx + 1,
-                          timer: g.id === "oscars" ? 60 : g.id === "lottery" ? 40 : 30,
-                          hintsRevealed: 1,
-                          buzzQueue: [],
-                          lastAction: `بدأ لعبة: ${g.name}`,
-                        })
-                      }
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border ${
-                        roomData.gameId === g.id
-                          ? "bg-amber-400/20 border-amber-400 text-amber-200"
-                          : "bg-slate-800/70 border-slate-700 text-slate-300"
-                      }`}
-                    >
-                      {idx + 1}. {g.name}
-                    </button>
-                  ))}
+                <div className="text-3xl font-black text-amber-400">
+                  {isFrozen ? "مجمد ❄️" : `${roomData.timer ?? 40}s`}
                 </div>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-xl font-black text-white">{currentGame.name}</h2>
-                    <p className="text-sm text-slate-400">{currentGame.desc}</p>
-                  </div>
-                  <div className="text-4xl font-black text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-2xl px-5 py-2">
-                    {roomData.timer}s
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    onClick={() => syncRoom({ timer: 40, lastAction: "إعادة المؤقت" })}
-                    className="px-3.5 py-2 rounded-xl bg-slate-800 text-sm flex items-center gap-1.5"
-                  >
-                    <RotateCcw className="w-4 h-4" /> 40 ثانية
-                  </button>
-                  <button
-                    onClick={() => syncRoom({ timer: 30 })}
-                    className="px-3.5 py-2 rounded-xl bg-slate-800 text-sm"
-                  >
-                    30 ثانية
-                  </button>
-                  <button
-                    onClick={() => syncRoom({ buzzQueue: [] })}
-                    className="px-3.5 py-2 rounded-xl bg-rose-500/20 text-rose-200 border border-rose-500/40 text-sm"
-                  >
-                    تصفير الأزرار
-                  </button>
-                  {roomData.gameId === "scratch" && (
-                    <button
-                      onClick={() =>
-                        syncRoom({ hintsRevealed: Math.min(6, (roomData.hintsRevealed || 1) + 1) })
-                      }
-                      className="px-3.5 py-2 rounded-xl bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 text-sm"
-                    >
-                      كشف تلميح ({roomData.hintsRevealed}/6)
-                    </button>
-                  )}
-                </div>
-
-                <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-2">
-                  <div className="text-xs text-amber-300 font-bold">سؤال / محتوى الجولة</div>
-                  {roomData.gameId === "scratch" ? (
-                    <div className="space-y-2">
-                      <div className="text-sm text-slate-300">
-                        الفئة: <span className="text-white font-bold">{QUESTION_BANK.scratch[0].category}</span>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {QUESTION_BANK.scratch[0].hints.slice(0, roomData.hintsRevealed).map((h, i) => (
-                          <span key={i} className="px-3 py-1 rounded-lg bg-slate-800 text-sm text-cyan-200">
-                            {i + 1}. {h}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="text-lg font-bold text-white">
-                      {(QUESTION_BANK[roomData.gameId] || QUESTION_BANK.lottery)[0]}
-                    </div>
-                  )}
-                </div>
-
-                <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-4">
-                  <div className="text-xs text-slate-400 mb-2">ترتيب الضغط / آخر إرسال</div>
-                  {roomData.buzzQueue?.length ? (
-                    <div className="flex flex-wrap gap-2">
-                      {roomData.buzzQueue.map((item, idx) => (
-                        <span key={idx} className="px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-200 text-sm font-bold">
-                          #{idx + 1} {item}
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-sm text-slate-500">{roomData.lastAction || "بانتظار ضغط اللاعبين..."}</p>
-                  )}
-                </div>
-              </div>
-            </section>
-
-            <aside className="space-y-5">
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col items-center text-center space-y-3">
-                <div className="flex items-center gap-2 text-amber-300 font-bold text-sm">
-                  <QrCode className="w-4 h-4" /> امسح الباركود للدخول من الجوال
-                </div>
-                <div className="bg-white p-3 rounded-2xl">
-                  <QRCodeCanvas value={joinUrl} size={172} />
-                </div>
-                <p className="text-xs text-slate-400 break-all">{joinUrl}</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => startTimer(40)} className="mkrk-btn mkrk-btn-primary">
+                  <RotateCcw className="w-4 h-4" /> 40 ثانية
+                </button>
+                <button type="button" onClick={() => startTimer(60)} className="mkrk-btn">
+                  60 ثانية
+                </button>
+                <button type="button" onClick={nextQuestion} className="mkrk-btn">
+                  <SkipForward className="w-4 h-4" /> الجولة التالية
+                </button>
+                <button type="button" onClick={toggleLock} className="mkrk-btn">
+                  {roomData.locked ? <Lock className="w-4 h-4 text-rose-400" /> : <Unlock className="w-4 h-4 text-emerald-400" />}
+                  {roomData.locked ? "الإرسال مقفل" : "قفل الإرسال"}
+                </button>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-                <div className="flex items-center gap-2 text-white font-bold">
-                  <Trophy className="w-4 h-4 text-amber-400" /> النقاط واللاعبون ({playersList.length})
-                </div>
-                {playersList.length === 0 ? (
-                  <p className="text-sm text-slate-500 flex items-center gap-2">
-                    <Users className="w-4 h-4" /> لم ينضم أحد بعد
-                  </p>
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                <div className="text-xs text-amber-400 font-bold">سؤال / محتوى الجولة</div>
+                {roomData.gameId === "scratch_lose" && typeof currentQuestion === "object" ? (
+                  <div className="space-y-1 text-base">
+                    <div>تلميح 1: {currentQuestion.hint1}</div>
+                    <div>تلميح 2: {currentQuestion.hint2}</div>
+                    <div className="text-emerald-400 font-bold">الإجابة (للهوست): {currentQuestion.answer}</div>
+                  </div>
+                ) : (
+                  <div className="text-lg font-bold">{String(currentQuestion)}</div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-sm font-bold text-slate-300">إجابات اللاعبين الحية</div>
+                {(roomData.submissions || []).length === 0 ? (
+                  <div className="text-sm text-slate-500">بانتظار إجابات اللاعبين...</div>
                 ) : (
                   <div className="space-y-2">
-                    {playersList.map(([pid, p]) => (
-                      <div key={pid} className="flex items-center justify-between bg-slate-950/70 rounded-xl px-3 py-2">
-                        <span className="font-bold text-sm">{p.name}</span>
-                        <div className="flex items-center gap-2">
-                          <button onClick={() => adjustScore(pid, -10)} className="p-1 rounded bg-slate-800">
-                            <Minus className="w-3.5 h-3.5" />
+                    {(roomData.submissions || []).map((s) => (
+                      <div
+                        key={s.id}
+                        className="mkrk-row p-3 rounded-xl bg-slate-950 border border-slate-800"
+                      >
+                        <div>
+                          <span className="text-amber-400 font-bold ml-2">{s.name}:</span>
+                          <span>{s.text}</span>
+                        </div>
+                        <div className="flex gap-1">
+                          <button type="button" onClick={() => awardPoints(s.playerId, 10)} className="mkrk-btn">
+                            +10
                           </button>
-                          <span className="font-black text-amber-300 w-10 text-center">{p.score || 0}</span>
-                          <button onClick={() => adjustScore(pid, 10)} className="p-1 rounded bg-slate-800">
-                            <Plus className="w-3.5 h-3.5" />
+                          <button type="button" onClick={() => awardPoints(s.playerId, -5)} className="mkrk-btn">
+                            -5
                           </button>
                         </div>
                       </div>
@@ -462,93 +528,132 @@ export default function MkrkGameHub() {
                   </div>
                 )}
               </div>
-            </aside>
+            </section>
+
+            <section className="mkrk-card space-y-3">
+              <div className="flex items-center gap-2 font-bold text-lg">
+                <Trophy className="w-5 h-5 text-amber-400" /> لوحة المتصدرين
+              </div>
+              {(roomData.players || []).length === 0 ? (
+                <div className="text-sm text-slate-500">لا يوجد لاعبون بعد. امسح الباركود للانضمام.</div>
+              ) : (
+                [...(roomData.players || [])]
+                  .sort((a, b) => (b.score || 0) - (a.score || 0))
+                  .map((p, idx) => (
+                    <div
+                      key={p.id}
+                      className="mkrk-row p-3 rounded-xl bg-slate-950 border border-slate-800"
+                    >
+                      <div className="flex items-center gap-2">
+                        <Users className="w-4 h-4 text-slate-400" />
+                        <span className="font-bold">
+                          #{idx + 1} {p.name}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-black text-amber-400">{p.score || 0}</span>
+                        <button type="button" onClick={() => awardPoints(p.id, 5)} className="mkrk-btn">
+                          +5
+                        </button>
+                      </div>
+                    </div>
+                  ))
+              )}
+              {roomData.highestBid?.value > 0 && (
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/40 text-sm">
+                  أعلى مزايدة في ورّط خويك: <strong>{roomData.highestBid.name}</strong> ({roomData.highestBid.value})
+                </div>
+              )}
+            </section>
           </div>
         ) : (
-          <section className="max-w-lg mx-auto bg-slate-900 border border-cyan-500/30 rounded-2xl p-6 space-y-5">
-            <div className="space-y-2">
-              <label className="text-xs text-slate-400">كود الغرفة</label>
+          <section className="mkrk-card space-y-4 max-w-xl mx-auto">
+            <h2 className="text-xl font-bold">تحكم الجوال — غرفة {roomCode}</h2>
+
+            <form onSubmit={joinRoomAsPlayer} className="flex gap-2">
               <input
-                value={roomCode}
-                onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-amber-300 font-black tracking-widest"
-                placeholder="XXXXX"
-              />
-              <label className="text-xs text-slate-400">اسمك في اللعبة</label>
-              <input
+                className="mkrk-input"
+                placeholder="اكتب اسمك للدخول..."
                 value={playerName}
                 onChange={(e) => setPlayerName(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5"
-                placeholder="مثال: أبو عمر"
               />
+              <button type="submit" className="mkrk-btn mkrk-btn-primary">
+                دخول
+              </button>
+            </form>
+
+            <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-sm">
+              اللعبة الحالية: <strong className="text-amber-400">{activeGame.title}</strong> | الوقت:{" "}
+              <strong>{isFrozen ? "مجمد ❄️" : `${roomData.timer ?? 40}s`}</strong>
+            </div>
+
+            <form onSubmit={sendAnswer} className="flex gap-2">
+              <input
+                className="mkrk-input"
+                disabled={roomData.locked}
+                placeholder={roomData.locked ? "الإرسال مقفل من الهوست" : "اكتب إجابتك هنا..."}
+                value={answerText}
+                onChange={(e) => setAnswerText(e.target.value)}
+              />
+              <button type="submit" disabled={roomData.locked} className="mkrk-btn mkrk-btn-primary">
+                <Send className="w-4 h-4" /> إرسال
+              </button>
+            </form>
+
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={triggerPassFreeze} className="mkrk-btn">
+                <Snowflake className="w-4 h-4" /> باس وتجميد 3ث
+              </button>
               <button
-                onClick={joinRoom}
-                className="w-full py-2.5 rounded-xl bg-cyan-400 text-slate-950 font-black"
+                type="button"
+                onClick={() => setSpymasterOpen((v) => !v)}
+                className="mkrk-btn"
               >
-                دخول الغرفة
+                {spymasterOpen ? "إخفاء كلمة الشفره" : "عرض كلمة الشفره (قائد)"}
               </button>
             </div>
 
-            <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 text-center space-y-2">
-              <div className="text-xs text-slate-400">اللعبة الحالية: {currentGame.name}</div>
-              <div className="text-3xl font-black text-rose-400">{roomData.timer}s</div>
-            </div>
-
-            <button
-              onClick={sendBuzz}
-              className="w-full py-8 rounded-3xl bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 font-black text-2xl shadow-lg active:scale-95 transition"
-            >
-              اضغط للرد / زر الجواب
-            </button>
-
-            <div className="space-y-2">
-              <label className="text-xs text-slate-400">إرسال إجابة أو تخمين</label>
-              <div className="flex gap-2">
-                <input
-                  value={localAnswer}
-                  onChange={(e) => setLocalAnswer(e.target.value)}
-                  className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2"
-                  placeholder="اكتب إجابتك أو رقمك..."
-                />
-                <button
-                  onClick={() => {
-                    if (!localAnswer.trim()) return;
-                    syncRoom({ lastAction: `${playerName || "لاعب"}: ${localAnswer.trim()}` });
-                    setLocalAnswer("");
-                    playTone(620, 0.12);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-sm"
-                >
-                  إرسال
-                </button>
+            {spymasterOpen && (
+              <div className="p-3 rounded-xl bg-slate-950 border border-amber-400/40 text-sm">
+                كلمة الجولة السرية: <strong>{String(currentQuestion)}</strong>
               </div>
-            </div>
+            )}
 
-            {roomData.gameId === "coins" && (
-              <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-2">
-                <div className="text-xs text-amber-300 font-bold">توزيع 10 قروش</div>
-                <div className="grid grid-cols-4 gap-2">
-                  {coinAlloc.map((val, i) => (
-                    <input
-                      key={i}
-                      type="number"
-                      min={0}
-                      max={10}
-                      value={val}
-                      onChange={(e) => {
-                        const copy = [...coinAlloc];
-                        copy[i] = Number(e.target.value || 0);
-                        setCoinAlloc(copy);
-                      }}
-                      className="bg-slate-900 border border-slate-700 rounded-lg p-2 text-center font-bold"
-                    />
-                  ))}
-                </div>
+            {roomData.gameId === "set_up_mate" && (
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  className="mkrk-input"
+                  value={bidValue}
+                  onChange={(e) => setBidValue(e.target.value)}
+                />
+                <button type="button" onClick={submitBid} className="mkrk-btn">
+                  زايد الآن
+                </button>
               </div>
             )}
           </section>
         )}
       </div>
+
+      {showQrModal && (
+        <div className="mkrk-qr-modal" onClick={() => setShowQrModal(false)}>
+          <div className="mkrk-card space-y-4 text-center" onClick={(e) => e.stopPropagation()}>
+            <div className="mkrk-row">
+              <h3 className="text-lg font-bold">باركود الغرفة {roomCode}</h3>
+              <button type="button" onClick={() => setShowQrModal(false)} className="mkrk-btn">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="bg-white p-4 rounded-2xl inline-block">
+              <QRCodeCanvas value={joinUrl} size={260} />
+            </div>
+            <div className="text-xs text-slate-400 break-all">{joinUrl}</div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
