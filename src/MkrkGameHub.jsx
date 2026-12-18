@@ -1,16 +1,26 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
-import { getFirestore, doc, setDoc, updateDoc, onSnapshot, collection, addDoc, getDoc } from 'firebase/firestore';
+import {
+  getFirestore,
+  doc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  onSnapshot,
+  collection,
+  addDoc,
+  getDoc,
+} from 'firebase/firestore';
 import {
   Sparkles, Users, Play, Volume2, VolumeX, Copy, Check, QrCode,
   Zap, Lock, Unlock, Coins, Shield, AlertTriangle,
   Home, Flame, Radio, CheckCircle2, ChevronLeft, Smartphone,
-  Monitor, Shuffle, RotateCcw, Plus, Minus, Award, Sliders
+  Monitor, Shuffle, RotateCcw, Plus, Minus, Award, Sliders, Trash2, RefreshCw
 } from 'lucide-react';
 
 // ============================================================================
-// FIREBASE INITIALIZATION (VITE ENV + FALLBACK DEMO MODE)
+// FIREBASE INITIALIZATION
 // ============================================================================
 const envFirebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -88,26 +98,28 @@ class SoundEngine {
 const sfx = new SoundEngine();
 
 // ============================================================================
-// RICH ARABIC QUESTION BANKS FOR ALL 11 MINI-GAMES
+// QUESTION BANKS FOR ALL 11 MINI-GAMES
 // ============================================================================
 const GAMES_LIST = [
-  { id: 'speed', title: 'تحدي السرعة', sub: '1 ضد 1 • 40 ثانية', color: '#ff2e63', icon: Zap, badge: 'سريع' },
-  { id: 'scratch', title: 'اقشط واخسر', sub: '70 نقطة • 6 تلميحات', color: '#ffbe0b', icon: Unlock, badge: 'ذكاء' },
-  { id: 'auction', title: 'ورط خويك', sub: 'مزاد • 30 ثانية', color: '#7f5af0', icon: Flame, badge: 'حماس' },
+  { id: 'speed', title: 'تحدي السرعة', sub: '1 ضد 1 • 50 ثانية • صور', color: '#ff2e63', icon: Zap, badge: 'سريع' },
+  { id: 'scratch', title: 'اقشط واخسر', sub: '70 نقطة • 6 تلميحات • 60ث', color: '#ffbe0b', icon: Unlock, badge: 'ذكاء' },
+  { id: 'auction', title: 'ورط خويك', sub: 'رؤية سرية • مزاد • 30ث', color: '#7f5af0', icon: Flame, badge: 'حماس' },
   { id: 'cipher', title: 'الشفرة', sub: 'سباي ماستر • كلمة سرية', color: '#00f5d4', icon: Shield, badge: 'جماعي' },
-  { id: 'oscar', title: 'الأوسكاري', sub: '60 ثانية • 5 كلمات تمثيل', color: '#ff6b6b', icon: Award, badge: 'تمثيل' },
-  { id: 'hidden', title: 'الجواب المستخبي', sub: 'مثل/فيلم • زر الإجابة', color: '#2cb67d', icon: Radio, badge: 'جرس' },
-  { id: 'telepathy', title: 'التخاطر', sub: 'أنت معي ولا ضدي؟', color: '#a855f7', icon: Users, badge: 'توافق' },
+  { id: 'oscar', title: 'الأوسكاري', sub: '60 ثانية • تمثيل سري', color: '#ff6b6b', icon: Award, badge: 'تمثيل' },
+  { id: 'hidden', title: 'الجواب المستخبي', sub: 'مثل/فيلم • زر الجرس', color: '#2cb67d', icon: Radio, badge: 'جرس' },
+  { id: 'telepathy', title: 'التخاطر', sub: 'معي ولا ضدي؟ • سري', color: '#a855f7', icon: Users, badge: 'توافق' },
   { id: 'distribute', title: 'وزع يا ذيبان', sub: '7 خيارات • 10 عملات', color: '#f59e0b', icon: Coins, badge: 'تكتيك' },
-  { id: 'pharaoh', title: 'عون أو فرعون', sub: 'تخمين رقمي • رفع أو تثبيت', color: '#38bdf8', icon: Sliders, badge: 'تحدي' },
-  { id: 'shakhlel', title: 'شخلل', sub: 'توقع خويك • 4 شرائح 25%', color: '#ec4899', icon: Shuffle, badge: 'نفسي' },
+  { id: 'pharaoh', title: 'عون أو فرعون', sub: 'تخمين رقمي جماعي', color: '#38bdf8', icon: Sliders, badge: 'تحدي' },
+  { id: 'shakhlel', title: 'شخلل', sub: '4 شرائح • 25% لكل شريحة', color: '#ec4899', icon: Shuffle, badge: 'نفسي' },
   { id: 'silent', title: 'بدون كلام (مخاطرة)', sub: 'عادي نقطة أو مخاطرة نقطتين', color: '#10b981', icon: AlertTriangle, badge: 'مخاطرة' },
 ];
 
-const SPEED_CATEGORIES = [
-  { name: 'تطبيقات جوال', items: ['واتساب', 'سناب شات', 'إنستقرام', 'تيك توك', 'أبشر', 'جاهز', 'هنقرستيشن', 'مرسول', 'تويتر X', 'يوتيوب', 'سبوتيفاي', 'أوبر', 'كريم', 'نتفليكس', 'تليجرام', 'الراجحي', 'STC Pay', 'نون', 'أمازون', 'خرائط قوقل'] },
-  { name: 'مطاعم مشهورة', items: ['البيك', 'ماكدونالدز', 'كنتاكي', 'هرفي', 'كودو', 'شاورمر', 'برغرايزر', 'مايسترو', 'دومينوز', 'بيتزا هت', 'صب واي', 'الخطوط السعودية', 'الطازج', 'ماما نورة', 'بوفية السعادة', 'فايف قايز', 'تكساس رودهاوس', 'تشيلز', 'أبل بيز', 'دانكن'] },
-  { name: 'لاعبين الدوري السعودي', items: ['كريستيانو رونالدو', 'سالم الدوسري', 'كريم بنزيما', 'نيمار', 'ساديو ماني', 'ألكسندر ميتروفيتش', 'ياسين بونو', 'رياض محرز', 'روبرتو فيرمينو', 'نغولو كانتي', 'سلمان الفرج', 'ياسر الشهراني', 'عبدالرزاق حمدالله', 'فراس البريكان', 'تاليسكا', 'مالكوم', 'نيفيز', 'بروزوفيتش', 'كوليبالي', 'علي البليهي'] },
+const SPEED_IMAGES = [
+  { label: 'أكل سريع', image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=900&q=80', answer: 'برجر' },
+  { label: 'تطبيقات وتقنية', image: 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?auto=format&fit=crop&w=900&q=80', answer: 'سوشيال ميديا' },
+  { label: 'سفر وطيران', image: 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?auto=format&fit=crop&w=900&q=80', answer: 'طائرة / سفر' },
+  { label: 'رياضة', image: 'https://images.unsplash.com/photo-1579952363873-27f3bade9f55?auto=format&fit=crop&w=900&q=80', answer: 'كرة قدم' },
+  { label: 'قهوة ومشروبات', image: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=900&q=80', answer: 'قهوة' },
 ];
 
 const SCRATCH_QUESTIONS = [
@@ -120,8 +132,8 @@ const SCRATCH_QUESTIONS = [
       'علمها أبيض وفي وسطه دائرة حمراء',
       'عاصمتها طوكيو',
       'تشتهر بالسوشي والأنمي والسيارات',
-      'لديها جبل مشهور جداً اسمه فوجي'
-    ]
+      'لديها جبل مشهور جداً اسمه فوجي',
+    ],
   },
   {
     category: 'أكلة',
@@ -132,8 +144,8 @@ const SCRATCH_QUESTIONS = [
       'تُطبخ مع البهارات الصحيحة مثل الهيل والقرنفل واللومي',
       'تُقدم مع سلطة الدقوس الحارة',
       'يُمكن عملها باللحم أو الدجاج أو السمك',
-      'تُعد أشهر طبق وطني في المملكة العربية السعودية'
-    ]
+      'تُعد أشهر طبق وطني في المملكة العربية السعودية',
+    ],
   },
   {
     category: 'مدينة',
@@ -144,39 +156,26 @@ const SCRATCH_QUESTIONS = [
       'تضم أطول نافورة في العالم (نافورة الملك فهد)',
       'فيها حي تاريخي مسجل في اليونسكو (البلد)',
       'تُعد البوابة الرئيسية للحجاج والمعتمرين',
-      'ثاني أكبر مدينة في المملكة العربية السعودية'
-    ]
+      'ثاني أكبر مدينة في المملكة العربية السعودية',
+    ],
   },
-  {
-    category: 'شخصية مشهورة',
-    answer: 'أبو عمر (BO3OMAR22)',
-    hints: [
-      'صانع محتوى ألعاب وتحديات عربي شهير',
-      'يشتهر بلعب الألعاب الجماعية مع أصحابه',
-      'أطلق مقاطع كثيرة لتحديات وأسئلة ترفيهية',
-      'يُعرف بلقبه المكون من رقم 22',
-      'يلعب مع مجموعة من الشباب بأسلوب كوميدي',
-      'صاحب فكرة وتحدي لعبة مكرك'
-    ]
-  }
 ];
 
 const AUCTION_TOPICS = [
   'وحدات قياس', 'أنواع باستا ومعكرونة', 'أنهار حول العالم', 'ماركات ساعات فاخرة',
   'أندية دوري أبطال أوروبا', 'أنواع قهوة ومشروبات كافيه', 'عواصم أوروبية',
   'ألعاب بلايستيشن قديمة', 'حيوانات تبدأ بحرف الألف أو الباء', 'فواكه استوائية',
-  'سيارات يابانية', 'ممثلين عرب مشهورين'
 ];
 
 const CIPHER_WORDS = [
   'الصحراء', 'الغواصة', 'القهوة', 'البوصلة', 'النخلة', 'البركان', 'السفينة',
-  'القمر', 'المطار', 'الشطرنج', 'الكعبة', 'الزلزال', 'المكتبة', 'الفانوس', 'الساحل'
+  'القمر', 'المطار', 'الشطرنج', 'الزلزال', 'المكتبة', 'الفانوس', 'الساحل',
 ];
 
 const OSCAR_LISTS = [
   ['تمثيل أسنان تعورك', 'تقطيع بصل وتبكي', 'واحد يسوق دباب في الزحمة', 'حارس مرمى يصد بلنتي', 'ميكانيكي يغير كفر'],
   ['واحد ضاع في المول', 'يطبخ كبسة ويحترق الرز', 'صياد يصيد سمكة كبيرة', 'طيار وقت الإقلاع', 'حلاق يحلق دقن'],
-  ['واحد ناسي كلمة المرور', 'معلق رياضي متحمس', 'سباح ينقذ غريق', 'نادل يشيل صينية ثقيلة', 'مصور زفاف']
+  ['واحد ناسي كلمة المرور', 'معلق رياضي متحمس', 'سباح ينقذ غريق', 'نادل يشيل صينية ثقيلة', 'مصور زفاف'],
 ];
 
 const HIDDEN_PROVERBS = [
@@ -187,8 +186,8 @@ const HIDDEN_PROVERBS = [
       { q: 'ضمير موصول عامي يستخدم للإشارة إلى شخص', a: 'اللي' },
       { q: 'عكس كلمة "يعرف" مسبوقة بأداة نفي', a: 'ما يعرف' },
       { q: 'طائر جارح غالي الثمن ويُستخدم في الصيد', a: 'الصقر' },
-      { q: 'طريقة طبخ اللحم على الجمر مباشرة', a: 'يشويه' }
-    ]
+      { q: 'طريقة طبخ اللحم على الجمر مباشرة', a: 'يشويه' },
+    ],
   },
   {
     type: 'فيلم / مثل',
@@ -196,9 +195,9 @@ const HIDDEN_PROVERBS = [
     parts: [
       { q: 'صفة التحمل والانتظار دون تذمر', a: 'الصبر' },
       { q: 'أداة نستخدمها لفتح الأقفال والأبواب', a: 'مفتاح' },
-      { q: 'انفراج الهم وزوال الضيق', a: 'الفرج' }
-    ]
-  }
+      { q: 'انفراج الهم وزوال الضيق', a: 'الفرج' },
+    ],
+  },
 ];
 
 const TELEPATHY_PROMPTS = [
@@ -207,13 +206,12 @@ const TELEPATHY_PROMPTS = [
   { q: 'أفضل لاعب كرة قدم في التاريخ؟', mode: 'diff' },
   { q: 'شيء دايماً يضيع منك في البيت؟', mode: 'match' },
   { q: 'مشروب بارد تطلبه من الكافيه؟', mode: 'diff' },
-  { q: 'مدينة سعودية تحب تزورها؟', mode: 'match' }
 ];
 
 const DISTRIBUTE_ROUNDS = [
   { q: 'أي دولة تمتلك أكبر عدد من الجزر في العالم؟', options: ['السويد', 'إندونيسيا', 'الفلبين', 'اليابان', 'النرويج', 'كندا', 'المالديف'], correctIndex: 0 },
   { q: 'ما هو أسرع حيوان بحري في العالم؟', options: ['سمك الشراع', 'الدلفين', 'القرش الأبيض', 'الحوت القاتل', 'التونة', 'فقمة البحر', 'الأخطبوط'], correctIndex: 0 },
-  { q: 'في أي عام تأسس نادي الهلال السعودي؟', options: ['1954', '1957', '1960', '1952', '1963', '1949', '1958'], correctIndex: 1 }
+  { q: 'في أي عام تأسس نادي الهلال السعودي؟', options: ['1954', '1957', '1960', '1952', '1963', '1949', '1958'], correctIndex: 1 },
 ];
 
 const PHARAOH_QUESTIONS = [
@@ -221,18 +219,18 @@ const PHARAOH_QUESTIONS = [
   { q: 'كم يبلغ عدد دول العالم المعترف بها في الأمم المتحدة تقريباً؟', answer: 193 },
   { q: 'كم ارتفاع برج خليفة بالمتر؟', answer: 828 },
   { q: 'في أي عام استضافت قطر كأس العالم؟', answer: 2022 },
-  { q: 'كم عدد أسنان الإنسان البالغ؟', answer: 32 }
+  { q: 'كم عدد أسنان الإنسان البالغ؟', answer: 32 },
 ];
 
 const SHAKHLEL_QUESTIONS = [
   { q: 'لو ربحت مليون ريال الآن، أول شيء تسويه؟', options: ['أسافر حول العالم', 'أشتري سيارة أحلامي', 'أستثمرها بعقار/أسهم', 'أساعد أهلي وأصدقائي', 'أخبيها في البنك'] },
   { q: 'أكثر شيء ينرفزك في الجلسة مع الشباب؟', options: ['اللي دايماً ماسك جواله', 'اللي يتأخر عن الموعد', 'اللي يقاطع السالفة', 'اللي يبخل بالقطة', 'اللي يغير خطة الطلعة'] },
-  { q: 'أفضل وقت عندك للطلعة؟', options: ['الصباح بدري', 'العصر قبل المغرب', 'بعد العشاء مباشرة', 'آخر الليل (12+)', 'أهم شيء يكون ويكند'] }
+  { q: 'أفضل وقت عندك للطلعة؟', options: ['الصباح بدري', 'العصر قبل المغرب', 'بعد العشاء مباشرة', 'آخر الليل (12+)', 'أهم شيء يكون ويكند'] },
 ];
 
 const SILENT_PROMPTS = [
   'القطار السريع', 'برنامج الشيف', 'لعبة ببجي', 'حكم الفيديو VAR', 'أغنية يا طير يا مسافر',
-  'كشتة في البر', 'زحمة طريق الملك فهد', 'دكتور أسنان', 'تصوير سناب', 'شاي بالنعناع'
+  'كشتة في البر', 'زحمة طريق الملك فهد', 'دكتور أسنان', 'تصوير سناب', 'شاي بالنعناع',
 ];
 
 function generateRoomCode() {
@@ -242,11 +240,70 @@ function generateRoomCode() {
   return code;
 }
 
+// ============================================================================
+// RANDOM PICKER (القرعة العشوائية مع أنيميشن)
+// ============================================================================
+function RandomPicker({ players, count = 1, onPicked, label = 'قرعة عشوائية لاختيار اللاعبين' }) {
+  const [spinning, setSpinning] = useState(false);
+  const [previewName, setPreviewName] = useState('');
+
+  const handleSpin = () => {
+    if (!players || players.length === 0) return;
+    setSpinning(true);
+    sfx.click();
+    let ticks = 0;
+    const interval = setInterval(() => {
+      const r = players[Math.floor(Math.random() * players.length)];
+      setPreviewName(r?.name || '');
+      sfx.tick();
+      ticks++;
+      if (ticks >= 14) {
+        clearInterval(interval);
+        setSpinning(false);
+        const t1 = players.filter((p) => p.team === 'team1');
+        const t2 = players.filter((p) => p.team === 'team2');
+        let picked = [];
+        if (count === 2 && t1.length > 0 && t2.length > 0) {
+          picked = [
+            t1[Math.floor(Math.random() * t1.length)],
+            t2[Math.floor(Math.random() * t2.length)],
+          ];
+        } else {
+          const shuffled = [...players].sort(() => Math.random() - 0.5);
+          picked = shuffled.slice(0, Math.min(count, shuffled.length));
+        }
+        sfx.reveal();
+        onPicked(picked);
+      }
+    }, 90);
+  };
+
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-3 p-3 rounded-2xl bg-[#0f0e17] border border-white/10">
+      <button
+        onClick={handleSpin}
+        disabled={spinning || players.length === 0}
+        className="px-4 py-2 rounded-xl bg-gradient-to-l from-[#7f5af0] to-[#00f5d4] text-[#0f0e17] font-black text-xs flex items-center gap-2 disabled:opacity-40"
+      >
+        <Shuffle className={`w-4 h-4 ${spinning ? 'animate-spin' : ''}`} />
+        {spinning ? `جاري الاختيار... ${previewName}` : label}
+      </button>
+      {players.length === 0 && (
+        <span className="text-[11px] text-[#ffbe0b]">لا يوجد لاعبون متصلون بعد</span>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// MAIN COMPONENT
+// ============================================================================
 export default function MkrkGameHub() {
   const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
   const [view, setView] = useState('landing');
-  const [isDemoMode, setIsDemoMode] = useState(!db);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [firebaseError, setFirebaseError] = useState('');
 
   const [roomCode, setRoomCode] = useState('');
   const [roomData, setRoomData] = useState(null);
@@ -286,54 +343,100 @@ export default function MkrkGameHub() {
     } catch (e) {}
   }, []);
 
+  // Wait for Anonymous Auth before attaching Firestore listeners
   useEffect(() => {
     if (!auth) {
-      setIsDemoMode(true);
+      setFirebaseError('لم يتم ضبط متغيرات بيئة Firebase (VITE_FIREBASE_*).');
+      setAuthReady(true);
       return;
     }
-    signInAnonymously(auth).catch(() => setIsDemoMode(true));
     const unsub = onAuthStateChanged(auth, (u) => {
       setUser(u);
-      if (!u) setIsDemoMode(true);
+      setAuthReady(true);
+    });
+    signInAnonymously(auth).catch((err) => {
+      setFirebaseError(`فشل تسجيل الدخول المجهول في Firebase: ${err.message}`);
+      setAuthReady(true);
     });
     return () => unsub();
   }, []);
 
+  // Live Firestore Listeners (only after authReady & user exists)
   useEffect(() => {
-    if (!roomCode || isDemoMode || !db || !user) return;
+    if (!roomCode || !db || !authReady || !user) return;
     const roomRef = doc(db, 'mkrk_rooms', roomCode);
-    const unsubRoom = onSnapshot(roomRef, (snap) => {
-      if (snap.exists()) setRoomData(snap.data());
-    });
+    const unsubRoom = onSnapshot(
+      roomRef,
+      (snap) => {
+        if (snap.exists()) {
+          setRoomData(snap.data());
+          setFirebaseError('');
+        }
+      },
+      (err) => {
+        setFirebaseError(`خطأ في قراءة الغرفة (تحقق من قواعد Firestore): ${err.message}`);
+      }
+    );
+
     const playersCol = collection(db, 'mkrk_rooms', roomCode, 'players');
-    const unsubPlayers = onSnapshot(playersCol, (snap) => {
-      const list = [];
-      snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
-      setPlayers(list);
-    });
+    const unsubPlayers = onSnapshot(
+      playersCol,
+      (snap) => {
+        const list = [];
+        snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+        list.sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+        setPlayers(list);
+      },
+      (err) => {
+        setFirebaseError(`خطأ في قراءة اللاعبين (تحقق من قواعد Firestore): ${err.message}`);
+      }
+    );
+
     return () => {
       unsubRoom();
       unsubPlayers();
     };
-  }, [roomCode, isDemoMode, user]);
+  }, [roomCode, authReady, user]);
 
-  const updateRoom = useCallback(async (patch) => {
-    setRoomData((prev) => (prev ? { ...prev, ...patch } : prev));
-    if (!isDemoMode && db && user && roomCode) {
+  const updateRoom = useCallback(
+    async (patch) => {
+      if (!roomCode) return;
+      setRoomData((prev) => (prev ? { ...prev, ...patch } : prev));
+      if (!db || !user) {
+        setFirebaseError('غير متصل بـ Firebase — التحديث لم يُحفظ للسيرفر.');
+        return;
+      }
       try {
         await updateDoc(doc(db, 'mkrk_rooms', roomCode), patch);
       } catch (err) {
-        console.error('Failed to update room:', err);
+        setFirebaseError(`فشل التحديث في Firestore: ${err.message}`);
+        showToast('تعذر حفظ التحديث، تحقق من الصلاحيات', 'error');
       }
-    }
-  }, [isDemoMode, user, roomCode]);
+    },
+    [user, roomCode, showToast]
+  );
 
-  const handleCreateRoom = async (demo = false) => {
+  const handleKickPlayer = async (playerId) => {
+    if (!db || !roomCode) return;
+    try {
+      await deleteDoc(doc(db, 'mkrk_rooms', roomCode, 'players', playerId));
+      showToast('تم إزالة اللاعب من الغرفة', 'info');
+    } catch (err) {
+      showToast(`فشل الإزالة: ${err.message}`, 'error');
+    }
+  };
+
+  const handleCreateRoom = async () => {
     sfx.click();
+    setFirebaseError('');
+    if (!db || !user) {
+      showToast('انتظر اكتمال الاتصال بـ Firebase أو تحقق من الإعدادات', 'error');
+      return;
+    }
     const code = generateRoomCode();
     const initialRoom = {
       code,
-      hostUid: user?.uid || 'demo-host',
+      hostUid: user.uid,
       team1Name: team1Input.trim() || 'الديرة',
       team2Name: team2Input.trim() || 'حبشتكات',
       team1Score: 0,
@@ -341,33 +444,20 @@ export default function MkrkGameHub() {
       matchFormat,
       activeGame: null,
       gameState: {},
-      buzzer: null,
-      createdAt: Date.now()
+      createdAt: Date.now(),
     };
 
-    setRoomCode(code);
-    setRoomData(initialRoom);
-    const useDemo = demo || !db || !user;
-    setIsDemoMode(useDemo);
-
-    if (useDemo) {
-      setPlayers([
-        { id: 'd1', name: 'أبو عمر (تجريبي)', team: 'team1', role: 'spymaster' },
-        { id: 'd2', name: 'فهد (تجريبي)', team: 'team1', role: 'player' },
-        { id: 'd3', name: 'سعد (تجريبي)', team: 'team2', role: 'spymaster' },
-        { id: 'd4', name: 'خالد (تجريبي)', team: 'team2', role: 'player' },
-      ]);
-      showToast('تم تفعيل الوضع التجريبي المحلي بنجاح!', 'success');
-    } else {
-      try {
-        await setDoc(doc(db, 'mkrk_rooms', code), initialRoom);
-        showToast(`تم إنشاء الغرفة ${code}!`, 'success');
-      } catch (err) {
-        setIsDemoMode(true);
-        showToast('تعذر الاتصال، تم التشغيل في الوضع المحلي', 'error');
-      }
+    try {
+      await setDoc(doc(db, 'mkrk_rooms', code), initialRoom);
+      setRoomCode(code);
+      setRoomData(initialRoom);
+      setPlayers([]); // Start strictly empty (NO demoPlayers)
+      showToast(`تم إنشاء الغرفة ${code}!`, 'success');
+      setView('host');
+    } catch (err) {
+      setFirebaseError(`فشل إنشاء الغرفة (تحقق من قواعد Firestore): ${err.message}`);
+      showToast('فشل إنشاء الغرفة', 'error');
     }
-    setView('host');
   };
 
   const handleJoinRoom = async (e) => {
@@ -378,26 +468,15 @@ export default function MkrkGameHub() {
     const name = playerNameInput.trim();
     if (code.length < 4) return setErrorMsg('الرجاء إدخال رمز الغرفة المكون من 4 خانات');
     if (!name) return setErrorMsg('الرجاء إدخال اسمك');
+    if (!db || !user) return setErrorMsg('جاري الاتصال بالسيرفر، انتظر ثانية وحاول مرة أخرى.');
 
     const playerObj = {
       name,
       team: playerTeamInput,
       role: playerRoleInput,
       joinedAt: Date.now(),
-      uid: user?.uid || 'local-' + Math.random().toString(36).slice(2, 7)
+      uid: user.uid,
     };
-
-    if (isDemoMode || !db || !user) {
-      setRoomCode(code);
-      setJoinedPlayer({ id: playerObj.uid, ...playerObj });
-      if (!roomData) {
-        setRoomData({
-          code, team1Name: 'الديرة', team2Name: 'حبشتكات',
-          team1Score: 0, team2Score: 0, activeGame: null, gameState: {}, buzzer: null
-        });
-      }
-      return showToast('تم الانضمام في الوضع التجريبي!', 'success');
-    }
 
     try {
       const roomRef = doc(db, 'mkrk_rooms', code);
@@ -410,7 +489,7 @@ export default function MkrkGameHub() {
       sfx.reveal();
       showToast('أهلاً بك في غرفة ' + code + '!', 'success');
     } catch (err) {
-      setErrorMsg('حدث خطأ أثناء الانضمام، حاول مرة أخرى');
+      setErrorMsg(`خطأ في الانضمام (قواعد Firestore): ${err.message}`);
     }
   };
 
@@ -453,6 +532,7 @@ export default function MkrkGameHub() {
     }
   `;
 
+  // ------------------------------ LANDING VIEW ------------------------------
   if (view === 'landing') {
     return (
       <div dir="rtl" className="min-h-screen bg-[#0f0e17] text-white font-sans overflow-x-hidden">
@@ -466,6 +546,12 @@ export default function MkrkGameHub() {
               {soundEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
             </button>
           </div>
+
+          {firebaseError && (
+            <div className="mb-6 max-w-2xl w-full p-4 rounded-2xl bg-[#ff2e63]/20 border border-[#ff2e63]/50 text-[#ff2e63] text-xs font-bold text-center">
+              {firebaseError}
+            </div>
+          )}
 
           <div className="text-center mb-10 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#7f5af0]/20 border border-[#7f5af0]/40 text-[#00f5d4] text-sm font-bold mb-4">
@@ -511,14 +597,13 @@ export default function MkrkGameHub() {
                   </div>
                 </div>
               </div>
-              <div className="space-y-2.5">
-                <button onClick={() => handleCreateRoom(false)} className="w-full py-3.5 rounded-2xl bg-gradient-to-l from-[#7f5af0] to-[#ff2e63] font-black text-base flex items-center justify-center gap-2">
-                  <Play className="w-5 h-5 fill-current" /> إنشاء غرفة أونلاين (باركود)
-                </button>
-                <button onClick={() => handleCreateRoom(true)} className="w-full py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/80 font-bold text-xs">
-                  تجربة فورية (وضع محلي / بدون جوالات)
-                </button>
-              </div>
+              <button
+                onClick={handleCreateRoom}
+                disabled={!authReady}
+                className="w-full py-3.5 rounded-2xl bg-gradient-to-l from-[#7f5af0] to-[#ff2e63] font-black text-base flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <Play className="w-5 h-5 fill-current" /> إنشاء غرفة أونلاين (باركود)
+              </button>
             </div>
 
             <div className="bg-[#16161a]/90 backdrop-blur-xl border border-[#00f5d4]/30 rounded-3xl p-6 sm:p-8 neon-glow-cyan flex flex-col justify-between">
@@ -527,11 +612,11 @@ export default function MkrkGameHub() {
                   <Smartphone className="w-8 h-8" />
                 </div>
                 <h2 className="text-2xl font-black mb-2">انضمام كلاعب (من الجوال)</h2>
-                <p className="text-white/60 text-sm mb-6">امسح الباركود الظاهر على شاشة الهوست أو أدخل رمز الغرفة لتستخدم جوالك في الإجابة والضغط على الجرس.</p>
+                <p className="text-white/60 text-sm mb-6">امسح الباركود الظاهر على شاشة الهوست أو أدخل رمز الغرفة لتستخدم جوالك في التفاعل المباشر.</p>
                 <div className="bg-[#0f0e17] rounded-2xl p-4 border border-white/10 space-y-2 text-xs text-white/70 mb-6">
-                  <div className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-[#00f5d4]" /> زر إجابة (Buzzer) سريع لتحدي الجواب المستخبي</div>
-                  <div className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-[#00f5d4]" /> استلام كلمات الشفرة السرية للسباي ماستر</div>
-                  <div className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-[#00f5d4]" /> توزيع العملات والكتابة السرية في التخاطر وشخلل</div>
+                  <div className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-[#00f5d4]" /> واجهة مرنة تتغير تلقائياً حسب اللعبة</div>
+                  <div className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-[#00f5d4]" /> أدوار سرية للسباي ماستر والممثل والمزايد</div>
+                  <div className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-[#00f5d4]" /> توزيع العملات والشرائح والكتابة السرية</div>
                 </div>
               </div>
               <button onClick={() => { sfx.click(); setView('player'); }} className="w-full py-3.5 rounded-2xl bg-[#00f5d4] text-[#0f0e17] font-black text-base flex items-center justify-center gap-2">
@@ -540,10 +625,12 @@ export default function MkrkGameHub() {
             </div>
           </div>
         </div>
+        {toast && <Toast toast={toast} />}
       </div>
     );
   }
 
+  // ------------------------------ PLAYER VIEW -------------------------------
   if (view === 'player') {
     return (
       <div dir="rtl" className="min-h-screen bg-[#0f0e17] text-white font-sans p-4 flex flex-col">
@@ -557,6 +644,12 @@ export default function MkrkGameHub() {
             {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
           </button>
         </header>
+
+        {firebaseError && (
+          <div className="mb-4 max-w-md w-full mx-auto p-3 rounded-xl bg-[#ff2e63]/20 border border-[#ff2e63]/40 text-[#ff2e63] text-xs font-bold text-center">
+            {firebaseError}
+          </div>
+        )}
 
         {!joinedPlayer ? (
           <form onSubmit={handleJoinRoom} className="max-w-md w-full mx-auto bg-[#16161a] border border-white/10 rounded-3xl p-6 space-y-4">
@@ -572,16 +665,17 @@ export default function MkrkGameHub() {
               <button type="button" onClick={() => setPlayerRoleInput('player')} className={`py-2.5 rounded-xl font-bold text-xs border ${playerRoleInput === 'player' ? 'bg-[#7f5af0]/20 border-[#7f5af0] text-white' : 'bg-[#0f0e17] border-white/10 text-white/60'}`}>لاعب عادي</button>
               <button type="button" onClick={() => setPlayerRoleInput('spymaster')} className={`py-2.5 rounded-xl font-bold text-xs border ${playerRoleInput === 'spymaster' ? 'bg-[#ffbe0b]/20 border-[#ffbe0b] text-[#ffbe0b]' : 'bg-[#0f0e17] border-white/10 text-white/60'}`}>سباي ماستر</button>
             </div>
-            <button type="submit" className="w-full py-3.5 rounded-2xl bg-[#00f5d4] text-[#0f0e17] font-black text-base">دخول الغرفة الآن</button>
+            <button type="submit" disabled={!authReady} className="w-full py-3.5 rounded-2xl bg-[#00f5d4] text-[#0f0e17] font-black text-base disabled:opacity-50">دخول الغرفة الآن</button>
           </form>
         ) : (
-          <PlayerController roomData={roomData} player={joinedPlayer} updateRoom={updateRoom} showToast={showToast} />
+          <PlayerController roomData={roomData} player={joinedPlayer} players={players} updateRoom={updateRoom} showToast={showToast} />
         )}
         {toast && <Toast toast={toast} />}
       </div>
     );
   }
 
+  // ------------------------------- HOST VIEW --------------------------------
   return (
     <div dir="rtl" className="min-h-screen bg-[#0f0e17] text-white font-sans flex flex-col">
       <style>{sharedStyles}</style>
@@ -590,7 +684,7 @@ export default function MkrkGameHub() {
           <div className="flex items-center gap-2">
             <button onClick={() => { sfx.click(); setView('landing'); }} className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10"><Home className="w-5 h-5" /></button>
             {roomData?.activeGame && (
-              <button onClick={() => { sfx.click(); updateRoom({ activeGame: null, buzzer: null, gameState: {} }); }} className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#7f5af0]/20 border border-[#7f5af0]/40 text-xs font-bold text-[#00f5d4]">
+              <button onClick={() => { sfx.click(); updateRoom({ activeGame: null, gameState: {} }); }} className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#7f5af0]/20 border border-[#7f5af0]/40 text-xs font-bold text-[#00f5d4]">
                 <ChevronLeft className="w-4 h-4 rotate-180" /> الألعاب
               </button>
             )}
@@ -621,13 +715,20 @@ export default function MkrkGameHub() {
           </div>
 
           <div className="flex items-center gap-2">
-            {isDemoMode && <span className="px-2.5 py-1 rounded-lg bg-[#ffbe0b]/20 border border-[#ffbe0b]/40 text-[#ffbe0b] text-[10px] font-bold">وضع تجريبي</span>}
             <button onClick={() => setSoundEnabled(!soundEnabled)} className="p-2 rounded-xl bg-white/5 border border-white/10">
               {soundEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
             </button>
           </div>
         </div>
       </header>
+
+      {firebaseError && (
+        <div className="max-w-7xl w-full mx-auto px-4 pt-3">
+          <div className="p-3 rounded-xl bg-[#ff2e63]/20 border border-[#ff2e63]/40 text-[#ff2e63] text-xs font-bold text-center">
+            {firebaseError}
+          </div>
+        </div>
+      )}
 
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
         {!roomData?.activeGame ? (
@@ -663,6 +764,9 @@ export default function MkrkGameHub() {
                           <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${p.team === 'team1' ? 'bg-[#00f5d4]/20 text-[#00f5d4]' : 'bg-[#ff2e63]/20 text-[#ff2e63]'}`}>
                             {p.team === 'team1' ? roomData?.team1Name : roomData?.team2Name}
                           </span>
+                          <button onClick={() => handleKickPlayer(p.id)} title="إزالة اللاعب" className="p-1 rounded hover:bg-[#ff2e63]/20 text-white/40 hover:text-[#ff2e63]">
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </div>
                     ))}
@@ -685,7 +789,7 @@ export default function MkrkGameHub() {
                 {GAMES_LIST.map((g) => {
                   const Icon = g.icon;
                   return (
-                    <button key={g.id} onClick={() => { sfx.click(); updateRoom({ activeGame: g.id, buzzer: null, gameState: {} }); }} className="group text-right bg-[#16161a] hover:bg-[#1e1e26] border border-white/10 hover:border-white/25 rounded-2xl p-4 transition relative overflow-hidden">
+                    <button key={g.id} onClick={() => { sfx.click(); updateRoom({ activeGame: g.id, gameState: { roundId: Date.now(), phase: 'idle' } }); }} className="group text-right bg-[#16161a] hover:bg-[#1e1e26] border border-white/10 hover:border-white/25 rounded-2xl p-4 transition relative overflow-hidden">
                       <div className="absolute top-0 left-0 w-1.5 h-full opacity-80" style={{ backgroundColor: g.color }} />
                       <div className="flex items-start justify-between mb-3">
                         <div className="w-11 h-11 rounded-xl flex items-center justify-center" style={{ backgroundColor: `${g.color}22`, color: g.color }}>
@@ -702,7 +806,13 @@ export default function MkrkGameHub() {
             </div>
           </div>
         ) : (
-          <ActiveGameHost gameId={roomData.activeGame} roomData={roomData} updateRoom={updateRoom} addScore={addScore} />
+          <ActiveGameHost
+            gameId={roomData.activeGame}
+            roomData={roomData}
+            players={players}
+            updateRoom={updateRoom}
+            addScore={addScore}
+          />
         )}
       </main>
       {toast && <Toast toast={toast} />}
@@ -722,7 +832,10 @@ function Toast({ toast }) {
   );
 }
 
-function PlayerController({ roomData, player, updateRoom, showToast }) {
+// ============================================================================
+// FLEXIBLE PLAYER CONTROLLER (مرن حسب اللعبة والدور فقط)
+// ============================================================================
+function PlayerController({ roomData, player, players, updateRoom, showToast }) {
   const [textInput, setTextInput] = useState('');
   const [numberInput, setNumberInput] = useState('');
   const [coins, setCoins] = useState([0, 0, 0, 0, 0, 0, 0]);
@@ -738,13 +851,351 @@ function PlayerController({ roomData, player, updateRoom, showToast }) {
     setNumberInput('');
     setCoins([0, 0, 0, 0, 0, 0, 0]);
     setChips([0, 0, 0, 0, 0]);
-  }, [activeGame, gs?.roundIndex]);
+  }, [activeGame, gs?.roundId]);
 
-  const handleBuzz = () => {
-    if (roomData?.buzzer) return;
-    sfx.buzzer();
-    updateRoom({ buzzer: { team: player.team, playerName: player.name, timestamp: Date.now() } });
-    showToast('ضغطت الجرس!', 'success');
+  const isSelectedForTurn = gs.turnPlayerId === player.id;
+  const isSpeedDuelist = gs.p1Id === player.id || gs.p2Id === player.id;
+
+  const renderGameUI = () => {
+    switch (activeGame) {
+      case 'speed': {
+        const activeName = gs.turnPlayerId === gs.p1Id ? gs.p1Name : gs.p2Name;
+        const myTime = gs.p1Id === player.id ? gs.t1 : gs.t2;
+        const oppTime = gs.p1Id === player.id ? gs.t2 : gs.t1;
+        return (
+          <div className="w-full space-y-4">
+            <div className="flex justify-between text-xs font-bold bg-[#0f0e17] px-3 py-2 rounded-xl border border-white/10">
+              <span className="text-[#00f5d4]">{gs.p1Name || 'لاعب 1'}: {gs.t1 ?? 50}s</span>
+              <span className="text-[#ff2e63]">{gs.p2Name || 'لاعب 2'}: {gs.t2 ?? 50}s</span>
+            </div>
+            {gs.image && (
+              <div className="relative rounded-2xl overflow-hidden border border-white/10 aspect-video bg-[#0f0e17]">
+                <img src={gs.image} alt="تحدي السرعة" className="w-full h-full object-cover" />
+                {gs.freeze && (
+                  <div className="absolute inset-0 bg-[#0f0e17]/80 flex items-center justify-center text-lg font-black text-[#ff2e63]">
+                    تجميد 3 ثوانٍ ❄️
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="text-xs font-bold text-[#ffbe0b]">
+              الدور الآن: {activeName || 'بانتظار القرعة...'}
+            </div>
+            {isSpeedDuelist ? (
+              isSelectedForTurn ? (
+                <div className="space-y-2">
+                  <div className="text-xs text-[#00f5d4]">وقتك المتبقي: {myTime ?? 50}s</div>
+                  <button
+                    disabled={!!gs.freeze || gs.phase !== 'playing'}
+                    onClick={() => {
+                      sfx.click();
+                      updateRoom({ gameState: { ...gs, pendingAnswerBy: player.id, pendingAnswerName: player.name } });
+                      showToast('تم إرسال ضغطتك للهوست!', 'success');
+                    }}
+                    className="w-full py-5 rounded-2xl bg-gradient-to-l from-[#00f5d4] to-[#7f5af0] text-[#0f0e17] font-black text-xl disabled:opacity-40"
+                  >
+                    {gs.freeze ? 'مجمّد 3 ثوانٍ...' : 'جاوبت!'}
+                  </button>
+                </div>
+              ) : (
+                <div className="p-4 rounded-2xl bg-white/5 border border-white/10 text-xs font-bold text-white/70">
+                  الخصم على الخط الآن — وقته: {oppTime ?? 50}s
+                </div>
+              )
+            ) : (
+              <div className="p-3 rounded-xl bg-white/5 border border-white/10 text-xs text-white/50">
+                متابعة فقط — الدور عند {activeName || 'اللاعبين المختارين'}
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      case 'scratch':
+        return (
+          <div className="space-y-3">
+            <Unlock className="w-12 h-12 text-[#ffbe0b] mx-auto" />
+            <div className="font-black text-lg">تابع شاشة الهوست</div>
+            <p className="text-xs text-white/60">هذه اللعبة لا تحتاج أزرار على الجوال — الفريق النشط: {gs.activeTeam === 'team2' ? roomData?.team2Name : roomData?.team1Name}</p>
+          </div>
+        );
+
+      case 'auction': {
+        const isBidder = gs.bidder1Id === player.id || gs.bidder2Id === player.id;
+        return (
+          <div className="w-full space-y-4">
+            {isBidder && gs.phase === 'bidding' && (
+              <>
+                <div className="text-xs text-[#ffbe0b] font-bold">السؤال السري (لك فقط، لا تقوله لخويك!)</div>
+                <div className="p-4 rounded-2xl bg-[#0f0e17] border border-[#7f5af0]/50 font-black text-lg text-[#00f5d4]">
+                  {gs.topic || 'بانتظار الهوست...'}
+                </div>
+                <div className="text-sm font-black">أعلى مزايدة حالياً: {gs.bid || 0}</div>
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    onClick={() => {
+                      sfx.click();
+                      updateRoom({ gameState: { ...gs, bid: (gs.bid || 0) + 1, highestTeam: player.team, highestPlayerName: player.name } });
+                    }}
+                    className="py-3 rounded-xl bg-[#7f5af0] font-black"
+                  >
+                    +1 مزايدة
+                  </button>
+                  <button
+                    onClick={() => {
+                      sfx.wrong();
+                      const winnerTeam = player.team === 'team1' ? 'team2' : 'team1';
+                      updateRoom({ gameState: { ...gs, phase: 'executing', highestTeam: winnerTeam, withdrewBy: player.name } });
+                    }}
+                    className="py-3 rounded-xl bg-[#ff2e63] font-black"
+                  >
+                    انسحاب
+                  </button>
+                </div>
+              </>
+            )}
+            {gs.phase === 'executing' && (
+              <div className="space-y-2">
+                <div className="text-4xl font-black text-[#00f5d4]">{gs.execTime ?? 30}s</div>
+                <div className="text-sm font-bold">المزاد رسا على: {gs.highestTeam === 'team1' ? roomData?.team1Name : roomData?.team2Name} ({gs.bid || 0})</div>
+              </div>
+            )}
+            {(!isBidder && gs.phase !== 'executing') && (
+              <div className="space-y-2">
+                <Flame className="w-12 h-12 text-[#7f5af0] mx-auto" />
+                <div className="font-black">تابع شاشة الهوست!</div>
+                <p className="text-xs text-white/50">السؤال مخفي عنك حتى ينتهي المزاد</p>
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      case 'cipher':
+        return player.role === 'spymaster' ? (
+          <div className="w-full space-y-4">
+            <div className="text-xs text-[#00f5d4] font-bold">الكلمة السرية (للسباي ماستر فقط)</div>
+            <div className="text-3xl font-black py-4 rounded-2xl bg-[#0f0e17] border border-[#00f5d4]/40 text-[#ffbe0b]">
+              {gs.secretWord || 'بانتظار الهوست...'}
+            </div>
+            <input value={textInput} onChange={(e) => setTextInput(e.target.value)} placeholder="تلميح من كلمة واحدة + رقم..." className="w-full px-4 py-3 rounded-xl bg-[#0f0e17] border border-white/10 text-center font-bold" />
+            <button
+              onClick={() => {
+                if (!textInput.trim()) return;
+                const key = player.team === 'team1' ? 'hint1' : 'hint2';
+                updateRoom({ gameState: { ...gs, [key]: textInput.trim() } });
+                setSubmitted(true);
+                sfx.correct();
+              }}
+              className="w-full py-3 rounded-xl bg-[#7f5af0] font-black"
+            >
+              {submitted ? 'تم إرسال التلميح ✓' : 'إرسال التلميح'}
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <Shield className="w-12 h-12 text-[#00f5d4] mx-auto" />
+            <div className="font-black text-lg">أنت تخمّن!</div>
+            <div className="p-3 rounded-xl bg-[#0f0e17] border border-white/10 text-sm font-bold text-[#ffbe0b]">
+              تلميح فريقك: {(player.team === 'team1' ? gs.hint1 : gs.hint2) || 'بانتظار السباي ماستر...'}
+            </div>
+          </div>
+        );
+
+      case 'oscar':
+        return gs.actorId === player.id ? (
+          <div className="w-full space-y-4">
+            <div className="text-xs text-[#ff6b6b] font-bold">دورك تمثّل! (لك أنت فقط)</div>
+            <div className="text-3xl font-black py-6 rounded-2xl bg-[#0f0e17] border border-[#ff6b6b]/40 text-[#ffbe0b]">
+              {gs.currentWord || 'بانتظار بدء الهوست...'}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <Award className="w-12 h-12 text-[#ff6b6b] mx-auto" />
+            <div className="font-black">تابع الممثل: {gs.actorName || 'بانتظار القرعة...'}</div>
+          </div>
+        );
+
+      case 'hidden':
+        return (
+          <div className="w-full space-y-4">
+            <button
+              onClick={() => {
+                if (gs.buzzer) return;
+                sfx.buzzer();
+                updateRoom({ gameState: { ...gs, buzzer: { team: player.team, playerName: player.name, playerId: player.id } } });
+                showToast('ضغطت الجرس!', 'success');
+              }}
+              disabled={!!gs.buzzer || gs.lockedTeam === player.team}
+              className={`w-full aspect-square max-w-[240px] mx-auto rounded-full font-black text-3xl flex flex-col items-center justify-center gap-2 border-8 ${
+                gs.buzzer || gs.lockedTeam === player.team
+                  ? 'bg-white/10 border-white/20 text-white/40'
+                  : player.team === 'team1'
+                  ? 'bg-gradient-to-b from-[#00f5d4] to-[#00a896] border-[#00f5d4]/40 text-[#0f0e17]'
+                  : 'bg-gradient-to-b from-[#ff2e63] to-[#b5173e] border-[#ff2e63]/40 text-white'
+              }`}
+            >
+              <Radio className="w-12 h-12" />
+              {gs.lockedTeam === player.team ? 'مقفل (خطأ)' : gs.buzzer ? 'مغلق!' : 'اضغط!'}
+            </button>
+            {gs.buzzer && <div className="p-3 rounded-xl bg-[#ffbe0b]/20 text-[#ffbe0b] text-sm font-bold">أسرع ضغطة: {gs.buzzer.playerName}</div>}
+          </div>
+        );
+
+      case 'telepathy': {
+        const mySub = gs.submissions?.[player.team];
+        return (
+          <div className="w-full space-y-4">
+            <div className="text-sm font-bold text-[#a855f7]">{gs.prompt || 'بانتظار السؤال...'}</div>
+            {gs.phase === 'revealed' ? (
+              <div className="p-4 rounded-xl bg-[#0f0e17] border border-white/10 text-sm font-bold">تم كشف الإجابات على شاشة الهوست</div>
+            ) : (
+              <>
+                <input value={textInput} onChange={(e) => setTextInput(e.target.value)} placeholder={mySub ? `إجابتك الحالية: ${mySub}` : 'اكتب إجابة فريقك السرية...'} className="w-full px-4 py-3 rounded-xl bg-[#0f0e17] border border-white/10 text-center font-bold" />
+                <button
+                  onClick={() => {
+                    if (!textInput.trim()) return;
+                    const subs = { ...(gs.submissions || {}), [player.team]: textInput.trim() };
+                    updateRoom({ gameState: { ...gs, submissions: subs } });
+                    setSubmitted(true);
+                    sfx.correct();
+                    showToast('تم إرسال الإجابة السرية', 'success');
+                  }}
+                  className="w-full py-3 rounded-xl bg-[#a855f7] font-black"
+                >
+                  {submitted || mySub ? 'تعديل الإجابة قبل الكشف ✓' : 'إرسال سري'}
+                </button>
+              </>
+            )}
+          </div>
+        );
+      }
+
+      case 'distribute': {
+        const used = coins.reduce((a, b) => a + b, 0);
+        return gs.options ? (
+          <div className="w-full space-y-3 text-right">
+            <div className="text-xs font-bold text-[#ffbe0b] text-center">المتبقي: {10 - used} من 10 عملات</div>
+            {gs.options.map((opt, idx) => (
+              <div key={idx} className="flex items-center justify-between bg-[#0f0e17] px-3 py-2 rounded-xl border border-white/10">
+                <span className="text-xs font-bold">{opt}</span>
+                <div className="flex items-center gap-2">
+                  <button onClick={() => { const next = [...coins]; if (next[idx] > 0) next[idx]--; setCoins(next); }} className="w-7 h-7 rounded-lg bg-white/10 font-bold">-</button>
+                  <span className="w-5 text-center font-black text-[#ffbe0b]">{coins[idx]}</span>
+                  <button onClick={() => { if (used < 10) { const next = [...coins]; next[idx]++; setCoins(next); } }} className="w-7 h-7 rounded-lg bg-[#ffbe0b] text-[#0f0e17] font-bold">+</button>
+                </div>
+              </div>
+            ))}
+            <button
+              disabled={used !== 10 || gs.locked}
+              onClick={() => {
+                const subs = { ...(gs.submissions || {}), [player.team]: coins };
+                updateRoom({ gameState: { ...gs, submissions: subs } });
+                setSubmitted(true);
+                sfx.correct();
+                showToast('تم تثبيت الـ 10 عملات!', 'success');
+              }}
+              className="w-full py-3 rounded-xl bg-[#ffbe0b] text-[#0f0e17] font-black disabled:opacity-40"
+            >
+              {submitted ? 'تم الإرسال ✓ (يمكن التعديل قبل القفل)' : used === 10 ? 'تأكيد التوزيع (10 عملات)' : `وزّع ${10 - used} عملات أخرى`}
+            </button>
+          </div>
+        ) : <div className="text-xs text-white/50">بانتظار إرسال الهوست للخيارات...</div>;
+      }
+
+      case 'pharaoh': {
+        const myGuess = gs.submissions?.[player.id]?.value;
+        return (
+          <div className="w-full space-y-4">
+            <div className="text-sm font-bold text-[#38bdf8]">{gs.question || 'بانتظار السؤال الرقمي...'}</div>
+            <input type="number" value={numberInput} onChange={(e) => setNumberInput(e.target.value)} placeholder="اكتب رقمك..." className="w-full px-4 py-3 rounded-xl bg-[#0f0e17] border border-white/10 text-center text-2xl font-black" />
+            <button
+              disabled={gs.locked || !numberInput}
+              onClick={() => {
+                const subs = { ...(gs.submissions || {}), [player.id]: { name: player.name, team: player.team, value: Number(numberInput) } };
+                updateRoom({ gameState: { ...gs, submissions: subs } });
+                setSubmitted(true);
+                sfx.correct();
+                showToast('تم استلام رقمك!', 'success');
+              }}
+              className="w-full py-3 rounded-xl bg-[#38bdf8] text-[#0f0e17] font-black disabled:opacity-40"
+            >
+              {submitted || myGuess !== undefined ? `تم الإرسال (${myGuess ?? numberInput}) ✓` : 'إرسال الرقم'}
+            </button>
+          </div>
+        );
+      }
+
+      case 'shakhlel': {
+        const usedChips = chips.reduce((a, b) => a + b, 0);
+        return gs.options ? (
+          <div className="w-full space-y-2 text-right">
+            <div className="text-xs text-[#ec4899] font-bold text-center mb-1">{gs.question}</div>
+            <div className="text-[11px] text-white/60 text-center mb-2">المتبقي: {(4 - usedChips) * 25}% (4 شرائح)</div>
+            {gs.options.map((opt, idx) => (
+              <div key={idx} className="flex items-center justify-between bg-[#0f0e17] px-3 py-2 rounded-xl border border-white/10">
+                <span className="text-xs font-bold">{opt}</span>
+                <div className="flex items-center gap-1.5">
+                  <button onClick={() => { const next = [...chips]; if (next[idx] > 0) next[idx]--; setChips(next); }} className="w-6 h-6 rounded bg-white/10 text-xs font-bold">-</button>
+                  <span className="w-9 text-center text-xs font-black text-[#ec4899]">{chips[idx] * 25}%</span>
+                  <button onClick={() => { if (usedChips < 4) { const next = [...chips]; next[idx]++; setChips(next); } }} className="w-6 h-6 rounded bg-[#ec4899] text-white text-xs font-bold">+</button>
+                </div>
+              </div>
+            ))}
+            <button
+              disabled={usedChips !== 4 || gs.locked}
+              onClick={() => {
+                const subs = { ...(gs.submissions || {}), [player.team]: chips };
+                updateRoom({ gameState: { ...gs, submissions: subs } });
+                setSubmitted(true);
+                sfx.correct();
+                showToast('تم إرسال توزيع الشرائح!', 'success');
+              }}
+              className="w-full py-3 rounded-xl bg-[#ec4899] font-black text-sm disabled:opacity-40"
+            >
+              {submitted ? 'تم الإرسال ✓' : usedChips === 4 ? 'إرسال التوزيع (100%)' : `أكمل ${(4 - usedChips) * 25}% للإرسال`}
+            </button>
+          </div>
+        ) : <div className="text-xs text-white/50">بانتظار إرسال الهوست للسؤال...</div>;
+      }
+
+      case 'silent':
+        return gs.actorId === player.id ? (
+          <div className="w-full space-y-4">
+            {!gs.mode ? (
+              <>
+                <div className="text-sm font-black text-[#10b981]">اختر نمطك قبل ما تشوف الكلمة:</div>
+                <div className="grid grid-cols-1 gap-3">
+                  <button onClick={() => updateRoom({ gameState: { ...gs, mode: 'normal', time: 45 } })} className="py-4 rounded-2xl bg-[#10b981]/20 border border-[#10b981] font-black text-[#10b981]">عادي (نقطة واحدة)</button>
+                  <button onClick={() => updateRoom({ gameState: { ...gs, mode: 'risk', time: 20 } })} className="py-4 rounded-2xl bg-[#ff2e63]/20 border border-[#ff2e63] font-black text-[#ff2e63]">مخاطرة (20 ثانية • نقطتان)</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="text-xs text-[#ffbe0b] font-bold">كلمتك السرية (لا تتكلم!)</div>
+                <div className="text-3xl font-black py-6 rounded-2xl bg-[#0f0e17] border border-[#10b981]/50 text-[#00f5d4]">{gs.word}</div>
+                {gs.mode === 'risk' && <div className="text-4xl font-black text-[#ff2e63]">{gs.time ?? 20}s</div>}
+              </>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <AlertTriangle className="w-12 h-12 text-[#10b981] mx-auto" />
+            <div className="font-black">الممثل: {gs.actorName || 'بانتظار القرعة...'}</div>
+            {gs.mode === 'risk' && <div className="text-3xl font-black text-[#ff2e63]">{gs.time ?? 20}s</div>}
+          </div>
+        );
+
+      default:
+        return (
+          <div className="space-y-3">
+            <Sparkles className="w-12 h-12 text-[#7f5af0] mx-auto animate-pulse" />
+            <h3 className="text-xl font-black">أنت متصل وجاهز!</h3>
+            <p className="text-xs text-white/60">بانتظار الهوست يختار اللعبة من الشاشة الرئيسية...</p>
+          </div>
+        );
+    }
   };
 
   return (
@@ -763,108 +1214,16 @@ function PlayerController({ roomData, player, updateRoom, showToast }) {
       </div>
 
       <div className="flex-1 bg-[#16161a] border border-white/10 rounded-3xl p-5 flex flex-col justify-center items-center text-center">
-        {!activeGame && (
-          <div className="space-y-3">
-            <Sparkles className="w-12 h-12 text-[#7f5af0] mx-auto animate-pulse" />
-            <h3 className="text-xl font-black">أنت متصل وجاهز!</h3>
-            <p className="text-xs text-white/60">بانتظار الهوست يختار اللعبة من الشاشة الرئيسية...</p>
-          </div>
-        )}
-
-        {(activeGame === 'hidden' || activeGame === 'scratch' || activeGame === 'speed') && (
-          <div className="w-full space-y-4">
-            <button
-              onClick={handleBuzz}
-              disabled={!!roomData?.buzzer}
-              className={`w-full aspect-square max-w-[240px] mx-auto rounded-full font-black text-3xl flex flex-col items-center justify-center gap-2 border-8 ${
-                roomData?.buzzer ? 'bg-white/10 border-white/20 text-white/40' :
-                player.team === 'team1' ? 'bg-gradient-to-b from-[#00f5d4] to-[#00a896] border-[#00f5d4]/40 text-[#0f0e17]' :
-                'bg-gradient-to-b from-[#ff2e63] to-[#b5173e] border-[#ff2e63]/40 text-white'
-              }`}
-            >
-              <Radio className="w-12 h-12" /> {roomData?.buzzer ? 'مغلق!' : 'اضغط!'}
-            </button>
-            {roomData?.buzzer && <div className="p-3 rounded-xl bg-[#ffbe0b]/20 text-[#ffbe0b] text-sm font-bold">أسرع ضغطة: {roomData.buzzer.playerName}</div>}
-          </div>
-        )}
-
-        {activeGame === 'cipher' && (
-          player.role === 'spymaster' ? (
-            <div className="w-full space-y-4">
-              <div className="text-xs text-[#00f5d4] font-bold">الكلمة السرية (لك أنت فقط)</div>
-              <div className="text-3xl font-black py-4 rounded-2xl bg-[#0f0e17] border border-[#00f5d4]/40 text-[#ffbe0b]">{gs.secretWord || 'بانتظار الهوست...'}</div>
-              <input value={textInput} onChange={(e) => setTextInput(e.target.value)} placeholder="اكتب تلميح من كلمة واحدة..." className="w-full px-4 py-3 rounded-xl bg-[#0f0e17] border border-white/10 text-center font-bold" />
-              <button onClick={() => { if (!textInput.trim()) return; const key = player.team === 'team1' ? 'hint1' : 'hint2'; updateRoom({ gameState: { ...gs, [key]: textInput.trim() } }); setSubmitted(true); sfx.correct(); }} className="w-full py-3 rounded-xl bg-[#7f5af0] font-black">
-                {submitted ? 'تم الإرسال ✓' : 'إرسال التلميح'}
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-2"><Shield className="w-12 h-12 text-[#00f5d4] mx-auto" /><div className="font-black">أنت تخمن!</div></div>
-          )
-        )}
-
-        {activeGame === 'telepathy' && (
-          <div className="w-full space-y-4">
-            <div className="text-sm font-bold text-[#a855f7]">{gs.prompt || 'بانتظار السؤال...'}</div>
-            <input value={textInput} onChange={(e) => setTextInput(e.target.value)} placeholder="اكتب إجابتك السرية..." className="w-full px-4 py-3 rounded-xl bg-[#0f0e17] border border-white/10 text-center font-bold" />
-            <button onClick={() => { if (!textInput.trim()) return; const key = player.team === 'team1' ? 'ans1' : 'ans2'; updateRoom({ gameState: { ...gs, [key]: textInput.trim() } }); setSubmitted(true); sfx.correct(); }} className="w-full py-3 rounded-xl bg-[#a855f7] font-black">
-              {submitted ? 'تم إرسال الإجابة ✓' : 'إرسال سري'}
-            </button>
-          </div>
-        )}
-
-        {activeGame === 'distribute' && gs.options && (
-          <div className="w-full space-y-3 text-right">
-            <div className="text-xs font-bold text-[#ffbe0b]">المتبقي: {10 - coins.reduce((a, b) => a + b, 0)} عملات</div>
-            {gs.options.map((opt, idx) => (
-              <div key={idx} className="flex items-center justify-between bg-[#0f0e17] px-3 py-2 rounded-xl border border-white/10">
-                <span className="text-xs font-bold">{opt}</span>
-                <div className="flex items-center gap-2">
-                  <button onClick={() => { const next = [...coins]; if (next[idx] > 0) next[idx]--; setCoins(next); }} className="w-7 h-7 rounded-lg bg-white/10 font-bold">-</button>
-                  <span className="w-5 text-center font-black text-[#ffbe0b]">{coins[idx]}</span>
-                  <button onClick={() => { if (coins.reduce((a, b) => a + b, 0) < 10) { const next = [...coins]; next[idx]++; setCoins(next); } }} className="w-7 h-7 rounded-lg bg-[#ffbe0b] text-[#0f0e17] font-bold">+</button>
-                </div>
-              </div>
-            ))}
-            <button onClick={() => { const key = player.team === 'team1' ? 'coins1' : 'coins2'; updateRoom({ gameState: { ...gs, [key]: coins } }); setSubmitted(true); sfx.correct(); }} className="w-full py-3 rounded-xl bg-[#ffbe0b] text-[#0f0e17] font-black">
-              {submitted ? 'تم تثبيت العملات ✓' : 'تأكيد التوزيع'}
-            </button>
-          </div>
-        )}
-
-        {activeGame === 'pharaoh' && (
-          <div className="w-full space-y-4">
-            <div className="text-sm font-bold text-[#38bdf8]">{gs.question || 'بانتظار السؤال الرقمي...'}</div>
-            <input type="number" value={numberInput} onChange={(e) => setNumberInput(e.target.value)} placeholder="اكتب الرقم..." className="w-full px-4 py-3 rounded-xl bg-[#0f0e17] border border-white/10 text-center text-2xl font-black" />
-            <button onClick={() => { if (!numberInput) return; const key = player.team === 'team1' ? 'guess1' : 'guess2'; updateRoom({ gameState: { ...gs, [key]: Number(numberInput) } }); setSubmitted(true); sfx.correct(); }} className="w-full py-3 rounded-xl bg-[#38bdf8] text-[#0f0e17] font-black">
-              {submitted ? 'تم الإرسال ✓' : 'إرسال الرقم'}
-            </button>
-          </div>
-        )}
-
-        {activeGame === 'shakhlel' && gs.options && (
-          <div className="w-full space-y-2 text-right">
-            <div className="text-xs text-[#ec4899] font-bold text-center mb-2">{gs.question}</div>
-            {gs.options.map((opt, idx) => (
-              <div key={idx} className="flex items-center justify-between bg-[#0f0e17] px-3 py-2 rounded-xl border border-white/10">
-                <span className="text-xs font-bold">{opt}</span>
-                <button onClick={() => { if (chips.reduce((a, b) => a + b, 0) < 4) { const next = [...chips]; next[idx]++; setChips(next); } }} className="px-2.5 py-1 rounded-lg bg-[#ec4899]/20 text-[#ec4899] text-xs font-black">
-                  {chips[idx] * 25}% +
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {['auction', 'oscar', 'silent'].includes(activeGame) && (
-          <div className="space-y-3"><Flame className="w-12 h-12 text-[#ffbe0b] mx-auto" /><div className="font-black text-lg">تابع شاشة الهوست!</div></div>
-        )}
+        {renderGameUI()}
       </div>
     </div>
   );
 }
 
-function ActiveGameHost({ gameId, roomData, updateRoom, addScore }) {
+// ============================================================================
+// HOST GAME ROUTER
+// ============================================================================
+function ActiveGameHost({ gameId, roomData, players, updateRoom, addScore }) {
   const meta = GAMES_LIST.find((g) => g.id === gameId);
   return (
     <div className="space-y-4">
@@ -878,80 +1237,189 @@ function ActiveGameHost({ gameId, roomData, updateRoom, addScore }) {
             <p className="text-xs text-white/50">{meta.sub}</p>
           </div>
         </div>
-        <button onClick={() => updateRoom({ buzzer: null })} className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold flex items-center gap-2">
-          <RotateCcw className="w-4 h-4" /> تصفير الجرس
+        <button
+          onClick={() => updateRoom({ gameState: { roundId: Date.now(), phase: 'idle' } })}
+          className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold flex items-center gap-2"
+        >
+          <RotateCcw className="w-4 h-4" /> تصفير الجولة
         </button>
       </div>
 
-      {roomData?.buzzer && (
-        <div className="p-4 rounded-2xl bg-gradient-to-l from-[#ffbe0b] to-[#ff6b6b] text-[#0f0e17] font-black text-center text-xl flex items-center justify-center gap-3 shadow-xl animate-bounce">
-          <Radio className="w-6 h-6" /> أسرع ضغطة: {roomData.buzzer.playerName} ({roomData.buzzer.team === 'team1' ? roomData.team1Name : roomData.team2Name})
-        </div>
-      )}
-
-      {gameId === 'speed' && <GameSpeed addScore={addScore} roomData={roomData} />}
-      {gameId === 'scratch' && <GameScratch addScore={addScore} roomData={roomData} />}
-      {gameId === 'auction' && <GameAuction addScore={addScore} roomData={roomData} />}
+      {gameId === 'speed' && <GameSpeed addScore={addScore} roomData={roomData} players={players} updateRoom={updateRoom} />}
+      {gameId === 'scratch' && <GameScratch addScore={addScore} roomData={roomData} updateRoom={updateRoom} />}
+      {gameId === 'auction' && <GameAuction addScore={addScore} roomData={roomData} players={players} updateRoom={updateRoom} />}
       {gameId === 'cipher' && <GameCipher updateRoom={updateRoom} roomData={roomData} addScore={addScore} />}
-      {gameId === 'oscar' && <GameOscar addScore={addScore} roomData={roomData} />}
-      {gameId === 'hidden' && <GameHidden addScore={addScore} roomData={roomData} />}
+      {gameId === 'oscar' && <GameOscar addScore={addScore} roomData={roomData} players={players} updateRoom={updateRoom} />}
+      {gameId === 'hidden' && <GameHidden addScore={addScore} roomData={roomData} updateRoom={updateRoom} />}
       {gameId === 'telepathy' && <GameTelepathy updateRoom={updateRoom} roomData={roomData} addScore={addScore} />}
-      {gameId === 'distribute' && <GameDistribute updateRoom={updateRoom} roomData={roomData} />}
-      {gameId === 'pharaoh' && <GamePharaoh updateRoom={updateRoom} roomData={roomData} />}
-      {gameId === 'shakhlel' && <GameShakhlel updateRoom={updateRoom} />}
-      {gameId === 'silent' && <GameSilent addScore={addScore} roomData={roomData} />}
+      {gameId === 'distribute' && <GameDistribute updateRoom={updateRoom} roomData={roomData} addScore={addScore} />}
+      {gameId === 'pharaoh' && <GamePharaoh updateRoom={updateRoom} roomData={roomData} addScore={addScore} />}
+      {gameId === 'shakhlel' && <GameShakhlel updateRoom={updateRoom} roomData={roomData} addScore={addScore} />}
+      {gameId === 'silent' && <GameSilent addScore={addScore} roomData={roomData} players={players} updateRoom={updateRoom} />}
     </div>
   );
 }
 
-function GameSpeed({ addScore, roomData }) {
-  const [catIdx, setCatIdx] = useState(0);
-  const [itemIdx, setItemIdx] = useState(0);
-  const [time, setTime] = useState(40);
-  const [running, setRunning] = useState(false);
-  const [freeze, setFreeze] = useState(false);
-  const [roundScore, setRoundScore] = useState(0);
+// ============================================================================
+// #1 SPEED CHALLENGE (1 ضد 1 • صور مشتركة • 50ث لكل طرف • تجميد 3ث عقوبة)
+// ============================================================================
+function GameSpeed({ addScore, roomData, players, updateRoom }) {
+  const gs = roomData.gameState || {};
+  const [imgIdx, setImgIdx] = useState(0);
+  const [customImg, setCustomImg] = useState('');
+  const lastStateRef = useRef(null);
+
+  const running = gs.phase === 'playing' && !gs.freeze;
+  const activeIsP1 = gs.turnPlayerId === gs.p1Id;
 
   useEffect(() => {
-    if (!running || freeze) return;
-    if (time <= 0) { setRunning(false); sfx.buzzer(); return; }
-    const t = setTimeout(() => { setTime((s) => s - 1); if (time <= 6) sfx.tick(); }, 1000);
-    return () => clearTimeout(t);
-  }, [running, time, freeze]);
+    if (!running) return;
+    const t1 = gs.t1 ?? 50;
+    const t2 = gs.t2 ?? 50;
+    if (t1 <= 0 || t2 <= 0) {
+      sfx.buzzer();
+      updateRoom({ gameState: { ...gs, phase: 'ended' } });
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (activeIsP1) updateRoom({ gameState: { ...gs, t1: t1 - 1 } });
+      else updateRoom({ gameState: { ...gs, t2: t2 - 1 } });
+      if ((activeIsP1 ? t1 : t2) <= 6) sfx.tick();
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [running, gs, activeIsP1, updateRoom]);
 
-  const cat = SPEED_CATEGORIES[catIdx];
+  const currentImage = gs.image || SPEED_IMAGES[imgIdx % SPEED_IMAGES.length].image;
+
+  const handleCorrectSwitch = () => {
+    lastStateRef.current = { ...gs };
+    sfx.correct();
+    const nextTurn = activeIsP1 ? gs.p2Id : gs.p1Id;
+    const nextIdx = (imgIdx + 1) % SPEED_IMAGES.length;
+    setImgIdx(nextIdx);
+    updateRoom({
+      gameState: {
+        ...gs,
+        turnPlayerId: nextTurn,
+        image: SPEED_IMAGES[nextIdx].image,
+        pendingAnswerBy: null,
+        freeze: false,
+      },
+    });
+  };
+
+  const handleFreezePenalty = () => {
+    lastStateRef.current = { ...gs };
+    sfx.wrong();
+    // 3-second freeze penalty on the SAME player (no turn switch)
+    updateRoom({ gameState: { ...gs, freeze: true } });
+    setTimeout(() => {
+      updateRoom({ gameState: { ...gs, freeze: false } });
+    }, 3000);
+  };
+
+  const handleUndo = () => {
+    if (!lastStateRef.current) return;
+    updateRoom({ gameState: lastStateRef.current });
+    lastStateRef.current = null;
+  };
+
   return (
-    <div className="bg-[#16161a] border border-white/10 rounded-3xl p-6 text-center space-y-6">
+    <div className="bg-[#16161a] border border-white/10 rounded-3xl p-6 text-center space-y-5">
+      <RandomPicker
+        players={players}
+        count={2}
+        label="قرعة 1 ضد 1 لتحدي السرعة"
+        onPicked={(picked) => {
+          const p1 = picked[0];
+          const p2 = picked[1] || picked[0];
+          updateRoom({
+            gameState: {
+              roundId: Date.now(),
+              phase: 'ready',
+              p1Id: p1.id,
+              p1Name: p1.name,
+              p2Id: p2.id,
+              p2Name: p2.name,
+              turnPlayerId: p1.id,
+              t1: 50,
+              t2: 50,
+              image: SPEED_IMAGES[0].image,
+              freeze: false,
+            },
+          });
+        }}
+      />
+
+      <div className="flex flex-wrap items-center justify-around gap-4">
+        <div className={`px-5 py-3 rounded-2xl border ${activeIsP1 ? 'border-[#00f5d4] bg-[#00f5d4]/10' : 'border-white/10 bg-[#0f0e17]'}`}>
+          <div className="text-xs font-bold text-[#00f5d4]">{gs.p1Name || 'لاعب 1'}</div>
+          <div className="text-4xl font-black">{gs.t1 ?? 50}s</div>
+        </div>
+        <div className={`px-5 py-3 rounded-2xl border ${!activeIsP1 && gs.p2Id ? 'border-[#ff2e63] bg-[#ff2e63]/10' : 'border-white/10 bg-[#0f0e17]'}`}>
+          <div className="text-xs font-bold text-[#ff2e63]">{gs.p2Name || 'لاعب 2'}</div>
+          <div className="text-4xl font-black">{gs.t2 ?? 50}s</div>
+        </div>
+      </div>
+
+      <div className="relative rounded-3xl overflow-hidden bg-[#0f0e17] border border-white/10 aspect-video max-h-[340px] mx-auto w-full flex items-center justify-center">
+        <img src={currentImage} alt="تحدي السرعة" className="w-full h-full object-cover" />
+        {gs.freeze && (
+          <div className="absolute inset-0 bg-[#0f0e17]/80 flex items-center justify-center text-3xl font-black text-[#ff2e63] animate-pulse">
+            عقوبة تجميد 3 ثوانٍ (نفس اللاعب)
+          </div>
+        )}
+        {gs.phase === 'ended' && (
+          <div className="absolute inset-0 bg-[#0f0e17]/85 flex items-center justify-center text-3xl font-black text-[#ffbe0b]">
+            انتهى الوقت! الفائز: {(gs.t1 ?? 0) > (gs.t2 ?? 0) ? gs.p1Name : gs.p2Name}
+          </div>
+        )}
+      </div>
+
       <div className="flex flex-wrap justify-center gap-2">
-        {SPEED_CATEGORIES.map((c, i) => (
-          <button key={c.name} onClick={() => { setCatIdx(i); setItemIdx(0); setTime(40); setRunning(false); setRoundScore(0); }} className={`px-4 py-2 rounded-xl text-xs font-bold border ${catIdx === i ? 'bg-[#ff2e63] border-[#ff2e63]' : 'bg-[#0f0e17] border-white/10'}`}>{c.name}</button>
-        ))}
+        <input value={customImg} onChange={(e) => setCustomImg(e.target.value)} placeholder="رابط صورة بديلة..." className="px-3 py-2 rounded-xl bg-[#0f0e17] border border-white/10 text-xs w-56" />
+        <button onClick={() => { if (customImg.trim()) updateRoom({ gameState: { ...gs, image: customImg.trim() } }); setCustomImg(''); }} className="px-3 py-2 rounded-xl bg-white/10 text-xs font-bold flex items-center gap-1"><RefreshCw className="w-3.5 h-3.5" /> استبدال الصورة</button>
       </div>
-      <div className="flex items-center justify-center gap-8">
-        <div><div className="text-xs text-white/50">الوقت</div><div className={`text-5xl font-black ${time <= 10 ? 'text-[#ff2e63]' : 'text-[#00f5d4]'}`}>{time}</div></div>
-        <div><div className="text-xs text-white/50">النقاط</div><div className="text-5xl font-black text-[#ffbe0b]">{roundScore}</div></div>
-      </div>
-      <div className="py-10 px-6 rounded-3xl bg-[#0f0e17] border border-white/10 min-h-[160px] flex items-center justify-center">
-        {freeze ? <div className="text-3xl font-black text-[#ff2e63] animate-pulse">تجميد 3 ثواني! (تمرير)</div> : <div className="text-4xl sm:text-5xl font-black">{cat.items[itemIdx % cat.items.length]}</div>}
-      </div>
+
       <div className="flex flex-wrap justify-center gap-3">
-        <button onClick={() => setRunning(!running)} className="px-6 py-3 rounded-2xl bg-[#7f5af0] font-black">{running ? 'إيقاف مؤقت' : 'ابدأ المؤقت'}</button>
-        <button onClick={() => { sfx.correct(); setRoundScore((s) => s + 1); setItemIdx((i) => i + 1); }} className="px-6 py-3 rounded-2xl bg-[#00f5d4] text-[#0f0e17] font-black">صح (+1)</button>
-        <button onClick={() => { sfx.wrong(); setFreeze(true); setItemIdx((i) => i + 1); setTimeout(() => setFreeze(false), 3000); }} className="px-6 py-3 rounded-2xl bg-[#ff2e63] font-black">باس (تجميد 3ث)</button>
+        <button onClick={() => updateRoom({ gameState: { ...gs, phase: gs.phase === 'playing' ? 'paused' : 'playing' } })} className="px-6 py-3 rounded-2xl bg-[#7f5af0] font-black">
+          {gs.phase === 'playing' ? 'إيقاف مؤقت' : 'ابدأ العداد'}
+        </button>
+        <button onClick={handleCorrectSwitch} className="px-6 py-3 rounded-2xl bg-[#00f5d4] text-[#0f0e17] font-black">
+          صح (تحويل الدور)
+        </button>
+        <button onClick={handleFreezePenalty} className="px-6 py-3 rounded-2xl bg-[#ff2e63] font-black">
+          باس / تجميد 3ث (عقوبة)
+        </button>
+        <button onClick={handleUndo} className="px-4 py-3 rounded-2xl bg-white/10 text-xs font-bold">تراجع عن آخر ضغطة</button>
       </div>
-      <div className="pt-4 border-t border-white/10 flex justify-center gap-3">
-        <button onClick={() => addScore('team1', roundScore)} className="px-4 py-2 rounded-xl bg-[#00f5d4]/20 text-[#00f5d4] text-xs font-bold">إضافة {roundScore} لـ {roomData.team1Name}</button>
-        <button onClick={() => addScore('team2', roundScore)} className="px-4 py-2 rounded-xl bg-[#ff2e63]/20 text-[#ff2e63] text-xs font-bold">إضافة {roundScore} لـ {roomData.team2Name}</button>
+      <div className="pt-3 border-t border-white/10 flex justify-center gap-3">
+        <button onClick={() => addScore('team1', 1)} className="px-4 py-2 rounded-xl bg-[#00f5d4]/20 text-[#00f5d4] text-xs font-bold">+1 لـ {roomData.team1Name}</button>
+        <button onClick={() => addScore('team2', 1)} className="px-4 py-2 rounded-xl bg-[#ff2e63]/20 text-[#ff2e63] text-xs font-bold">+1 لـ {roomData.team2Name}</button>
       </div>
     </div>
   );
 }
 
-function GameScratch({ addScore, roomData }) {
+// ============================================================================
+// #2 SCRATCH (سؤال لفريق • تلميحات بيد الهوست • 60ث • تراجع عن التلميح)
+// ============================================================================
+function GameScratch({ addScore, roomData, updateRoom }) {
   const [qIdx, setQIdx] = useState(0);
   const [revealed, setRevealed] = useState([]);
   const [wrongCount, setWrongCount] = useState(0);
   const [showAnswer, setShowAnswer] = useState(false);
+  const [time, setTime] = useState(60);
+  const [running, setRunning] = useState(false);
+  const activeTeam = roomData.gameState?.activeTeam || 'team1';
+
+  useEffect(() => {
+    if (!running) return;
+    if (time <= 0) { setRunning(false); sfx.buzzer(); return; }
+    const t = setTimeout(() => setTime((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [running, time]);
+
   const q = SCRATCH_QUESTIONS[qIdx];
   const currentPoints = wrongCount >= 3 ? 0 : Math.max(10, 70 - revealed.length * 10);
 
@@ -959,11 +1427,12 @@ function GameScratch({ addScore, roomData }) {
     <div className="bg-[#16161a] border border-white/10 rounded-3xl p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <span className="text-xs text-[#ffbe0b] font-bold">الفئة: {q.category}</span>
-          <h3 className="text-2xl font-black">قيمة السؤال الآن: <span className="text-[#00f5d4]">{currentPoints} نقطة</span></h3>
+          <span className="text-xs text-[#ffbe0b] font-bold">الفئة: {q.category} • الفريق النشط: {activeTeam === 'team1' ? roomData.team1Name : roomData.team2Name}</span>
+          <h3 className="text-2xl font-black">النقاط المتبقية: <span className="text-[#00f5d4]">{currentPoints}</span></h3>
         </div>
-        <div className="flex items-center gap-2">
-          {[0, 1, 2].map((i) => <div key={i} className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black ${i < wrongCount ? 'bg-[#ff2e63]' : 'bg-white/10 text-white/30'}`}>✕</div>)}
+        <div className="flex items-center gap-3">
+          <div className={`text-3xl font-black ${time <= 10 ? 'text-[#ff2e63]' : 'text-[#00f5d4]'}`}>{time}s</div>
+          <button onClick={() => setRunning(!running)} className="px-3 py-2 rounded-xl bg-[#7f5af0] text-xs font-black">{running ? 'إيقاف' : 'ابدأ 60ث'}</button>
         </div>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -978,67 +1447,98 @@ function GameScratch({ addScore, roomData }) {
       </div>
       {showAnswer && <div className="p-4 rounded-2xl bg-[#00f5d4]/20 border border-[#00f5d4]/40 text-center text-2xl font-black text-[#00f5d4]">الإجابة: {q.answer}</div>}
       <div className="flex flex-wrap justify-between gap-3 pt-2">
-        <div className="flex gap-2">
-          <button onClick={() => { sfx.wrong(); setWrongCount((w) => Math.min(3, w + 1)); }} className="px-4 py-2.5 rounded-xl bg-[#ff2e63] font-bold text-xs">إجابة خاطئة</button>
+        <div className="flex flex-wrap gap-2">
+          <button onClick={() => setRevealed((r) => r.slice(0, -1))} className="px-4 py-2.5 rounded-xl bg-white/10 font-bold text-xs">تراجع عن آخر تلميح</button>
+          <button onClick={() => { sfx.wrong(); setWrongCount((w) => Math.min(3, w + 1)); }} className="px-4 py-2.5 rounded-xl bg-[#ff2e63] font-bold text-xs">خطأ ({wrongCount}/3)</button>
           <button onClick={() => { sfx.reveal(); setShowAnswer(true); }} className="px-4 py-2.5 rounded-xl bg-white/10 font-bold text-xs">كشف الإجابة</button>
-          <button onClick={() => { setQIdx((i) => (i + 1) % SCRATCH_QUESTIONS.length); setRevealed([]); setWrongCount(0); setShowAnswer(false); }} className="px-4 py-2.5 rounded-xl bg-[#7f5af0] font-bold text-xs">السؤال التالي</button>
+          <button onClick={() => {
+            const nextTeam = activeTeam === 'team1' ? 'team2' : 'team1';
+            setQIdx((i) => (i + 1) % SCRATCH_QUESTIONS.length);
+            setRevealed([]); setWrongCount(0); setShowAnswer(false); setTime(60); setRunning(false);
+            updateRoom({ gameState: { ...roomData.gameState, activeTeam: nextTeam } });
+          }} className="px-4 py-2.5 rounded-xl bg-[#7f5af0] font-bold text-xs">السؤال التالي (تبديل الفريق)</button>
         </div>
         <div className="flex gap-2">
-          <button onClick={() => addScore('team1', currentPoints)} className="px-4 py-2.5 rounded-xl bg-[#00f5d4]/20 text-[#00f5d4] font-bold text-xs">+{currentPoints} لـ {roomData.team1Name}</button>
-          <button onClick={() => addScore('team2', currentPoints)} className="px-4 py-2.5 rounded-xl bg-[#ff2e63]/20 text-[#ff2e63] font-bold text-xs">+{currentPoints} لـ {roomData.team2Name}</button>
+          <button onClick={() => addScore(activeTeam, currentPoints)} className="px-4 py-2.5 rounded-xl bg-[#00f5d4] text-[#0f0e17] font-black text-xs">منح {currentPoints} لـ {activeTeam === 'team1' ? roomData.team1Name : roomData.team2Name}</button>
         </div>
       </div>
     </div>
   );
 }
 
-function GameAuction({ addScore, roomData }) {
+// ============================================================================
+// #3 AUCTION (قرعة • رؤية سرية • مزايدة وانسحاب • 30ث تنفيذ مشترك)
+// ============================================================================
+function GameAuction({ addScore, roomData, players, updateRoom }) {
   const [idx, setIdx] = useState(0);
-  const [revealed, setRevealed] = useState(false);
-  const [time, setTime] = useState(30);
-  const [running, setRunning] = useState(false);
-  const [bid, setBid] = useState(5);
+  const gs = roomData.gameState || {};
+  const lastBidRef = useRef(null);
 
   useEffect(() => {
-    if (!running) return;
-    if (time <= 0) { setRunning(false); sfx.buzzer(); return; }
-    const t = setTimeout(() => setTime((s) => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [running, time]);
+    if (gs.phase !== 'executing') return;
+    const t = gs.execTime ?? 30;
+    if (t <= 0) { sfx.buzzer(); return; }
+    const timer = setTimeout(() => updateRoom({ gameState: { ...gs, execTime: t - 1 } }), 1000);
+    return () => clearTimeout(timer);
+  }, [gs, updateRoom]);
 
   return (
-    <div className="bg-[#16161a] border border-white/10 rounded-3xl p-6 text-center space-y-6">
-      <div className="p-8 rounded-3xl bg-[#0f0e17] border border-white/10">
-        {revealed ? <div className="text-3xl sm:text-4xl font-black text-[#ffbe0b]">{AUCTION_TOPICS[idx]}</div> : <div className="text-xl font-bold text-white/40">موضوع المزاد مخفي — اضغط "كشف الموضوع"</div>}
-      </div>
-      <div className="flex flex-wrap items-center justify-center gap-6">
-        <div className="flex items-center gap-3 bg-[#0f0e17] px-4 py-2 rounded-2xl border border-white/10">
-          <button onClick={() => setBid(Math.max(1, bid - 1))} className="p-2 rounded-lg bg-white/10"><Minus className="w-4 h-4" /></button>
-          <div><div className="text-[10px] text-white/50">أعلى مزايدة</div><div className="text-3xl font-black text-[#7f5af0]">{bid}</div></div>
-          <button onClick={() => setBid(bid + 1)} className="p-2 rounded-lg bg-[#7f5af0]"><Plus className="w-4 h-4" /></button>
-        </div>
-        <div className="text-5xl font-black text-[#00f5d4]">{time}s</div>
+    <div className="bg-[#16161a] border border-white/10 rounded-3xl p-6 text-center space-y-5">
+      <RandomPicker
+        players={players}
+        count={2}
+        label="قرعة لاختيار المزايد السري من كل فريق"
+        onPicked={(picked) => {
+          const p1 = picked[0];
+          const p2 = picked[1] || picked[0];
+          updateRoom({
+            gameState: {
+              roundId: Date.now(),
+              phase: 'bidding',
+              bidder1Id: p1.id,
+              bidder1Name: p1.name,
+              bidder2Id: p2.id,
+              bidder2Name: p2.name,
+              topic: AUCTION_TOPICS[idx],
+              bid: 3,
+              execTime: 30,
+            },
+          });
+        }}
+      />
+      <div className="p-6 rounded-3xl bg-[#0f0e17] border border-white/10">
+        {gs.phase === 'executing' ? (
+          <div className="space-y-2">
+            <div className="text-3xl font-black text-[#ffbe0b]">{gs.topic}</div>
+            <div className="text-5xl font-black text-[#00f5d4]">{gs.execTime ?? 30}s</div>
+          </div>
+        ) : (
+          <div className="text-lg font-bold text-white/60">السؤال مرسل سراً للمزايدَين فقط: {gs.bidder1Name || '-'} و {gs.bidder2Name || '-'}</div>
+        )}
       </div>
       <div className="flex flex-wrap justify-center gap-3">
-        <button onClick={() => { setRevealed(true); sfx.reveal(); }} className="px-5 py-3 rounded-2xl bg-[#ffbe0b] text-[#0f0e17] font-black">كشف الموضوع</button>
-        <button onClick={() => setRunning(!running)} className="px-5 py-3 rounded-2xl bg-[#7f5af0] font-black">{running ? 'إيقاف' : 'ابدأ 30 ثانية'}</button>
-        <button onClick={() => { setIdx((i) => (i + 1) % AUCTION_TOPICS.length); setRevealed(false); setTime(30); setRunning(false); }} className="px-5 py-3 rounded-2xl bg-white/10 font-bold">موضوع جديد</button>
+        <button onClick={() => { lastBidRef.current = { ...gs }; updateRoom({ gameState: { ...gs, phase: 'executing', execTime: 30 } }); sfx.reveal(); }} className="px-5 py-3 rounded-2xl bg-[#ffbe0b] text-[#0f0e17] font-black">إرساء المزاد وكشف السؤال (30ث)</button>
+        <button onClick={() => { if (lastBidRef.current) updateRoom({ gameState: lastBidRef.current }); }} className="px-5 py-3 rounded-2xl bg-white/10 font-bold text-xs">تراجع عن آخر مزايدة</button>
+        <button onClick={() => { setIdx((i) => (i + 1) % AUCTION_TOPICS.length); updateRoom({ gameState: { phase: 'idle' } }); }} className="px-5 py-3 rounded-2xl bg-white/10 font-bold text-xs">موضوع جديد</button>
       </div>
       <div className="pt-4 border-t border-white/10 flex justify-center gap-3">
-        <button onClick={() => addScore('team1', 1)} className="px-4 py-2 rounded-xl bg-[#00f5d4]/20 text-[#00f5d4] text-xs font-bold">نقطة لـ {roomData.team1Name}</button>
-        <button onClick={() => addScore('team2', 1)} className="px-4 py-2 rounded-xl bg-[#ff2e63]/20 text-[#ff2e63] text-xs font-bold">نقطة لـ {roomData.team2Name}</button>
+        <button onClick={() => addScore('team1', gs.bid || 1)} className="px-4 py-2 rounded-xl bg-[#00f5d4]/20 text-[#00f5d4] text-xs font-bold">نجح {roomData.team1Name} (+{gs.bid || 1})</button>
+        <button onClick={() => addScore('team2', gs.bid || 1)} className="px-4 py-2 rounded-xl bg-[#ff2e63]/20 text-[#ff2e63] text-xs font-bold">نجح {roomData.team2Name} (+{gs.bid || 1})</button>
       </div>
     </div>
   );
 }
 
+// ============================================================================
+// #4 CIPHER
+// ============================================================================
 function GameCipher({ updateRoom, roomData, addScore }) {
   const [idx, setIdx] = useState(0);
   const gs = roomData.gameState || {};
   return (
     <div className="bg-[#16161a] border border-white/10 rounded-3xl p-6 space-y-6 text-center">
       <div className="flex justify-center gap-3">
-        <button onClick={() => { sfx.reveal(); updateRoom({ gameState: { secretWord: CIPHER_WORDS[idx], hint1: '', hint2: '' } }); }} className="px-6 py-3 rounded-2xl bg-[#00f5d4] text-[#0f0e17] font-black">إرسال الكلمة للسباي ماستر</button>
+        <button onClick={() => { sfx.reveal(); updateRoom({ gameState: { roundId: Date.now(), secretWord: CIPHER_WORDS[idx], hint1: '', hint2: '' } }); }} className="px-6 py-3 rounded-2xl bg-[#00f5d4] text-[#0f0e17] font-black">إرسال الكلمة للسباي ماستر</button>
         <button onClick={() => { setIdx((i) => (i + 1) % CIPHER_WORDS.length); updateRoom({ gameState: {} }); }} className="px-6 py-3 rounded-2xl bg-white/10 font-bold">كلمة جديدة</button>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1046,15 +1546,19 @@ function GameCipher({ updateRoom, roomData, addScore }) {
         <div className="p-5 rounded-2xl bg-[#0f0e17] border border-[#ff2e63]/30"><div className="text-xs text-[#ff2e63] font-bold mb-2">تلميح {roomData.team2Name}</div><div className="text-2xl font-black">{gs.hint2 || '...'}</div></div>
       </div>
       <div className="flex justify-center gap-3">
-        <button onClick={() => addScore('team1', 1)} className="px-4 py-2 rounded-xl bg-[#00f5d4]/20 text-[#00f5d4] text-xs font-bold">نقطة لـ {roomData.team1Name}</button>
-        <button onClick={() => addScore('team2', 1)} className="px-4 py-2 rounded-xl bg-[#ff2e63]/20 text-[#ff2e63] text-xs font-bold">نقطة لـ {roomData.team2Name}</button>
+        <button onClick={() => addScore('team1', 1)} className="px-4 py-2 rounded-xl bg-[#00f5d4]/20 text-[#00f5d4] text-xs font-bold">+1 لـ {roomData.team1Name}</button>
+        <button onClick={() => addScore('team2', 1)} className="px-4 py-2 rounded-xl bg-[#ff2e63]/20 text-[#ff2e63] text-xs font-bold">+1 لـ {roomData.team2Name}</button>
       </div>
     </div>
   );
 }
 
-function GameOscar({ addScore, roomData }) {
+// ============================================================================
+// #5 OSCAR (قرعة • 60ث • الكلمة للممثل فقط)
+// ============================================================================
+function GameOscar({ addScore, roomData, players, updateRoom }) {
   const [listIdx, setListIdx] = useState(0);
+  const [wordIdx, setWordIdx] = useState(0);
   const [done, setDone] = useState([]);
   const [time, setTime] = useState(60);
   const [running, setRunning] = useState(false);
@@ -1066,17 +1570,22 @@ function GameOscar({ addScore, roomData }) {
     return () => clearTimeout(t);
   }, [running, time]);
 
+  const list = OSCAR_LISTS[listIdx];
+  const pushWord = (i, actor = null) => {
+    const base = actor ? { actorId: actor.id, actorName: actor.name } : roomData.gameState;
+    updateRoom({ gameState: { ...base, currentWord: list[i % list.length] } });
+  };
+
   return (
     <div className="bg-[#16161a] border border-white/10 rounded-3xl p-6 space-y-5 text-center">
+      <RandomPicker players={players} count={1} label="قرعة لاختيار الممثل" onPicked={(p) => { setWordIdx(0); setDone([]); setTime(60); pushWord(0, p[0]); }} />
       <div className="text-5xl font-black text-[#ff6b6b]">{time}s</div>
-      <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
-        {OSCAR_LISTS[listIdx].map((w, i) => (
-          <button key={i} onClick={() => { sfx.correct(); setDone((d) => d.includes(i) ? d.filter((x) => x !== i) : [...d, i]); }} className={`p-4 rounded-2xl border font-bold text-sm ${done.includes(i) ? 'bg-[#00f5d4]/20 border-[#00f5d4] text-[#00f5d4] line-through' : 'bg-[#0f0e17] border-white/10'}`}>{w}</button>
-        ))}
-      </div>
-      <div className="flex justify-center gap-3">
+      <div className="text-sm font-bold text-[#ffbe0b]">الممثل: {roomData.gameState?.actorName || 'بانتظار القرعة'} • المنجز: {done.length}</div>
+      <div className="flex flex-wrap justify-center gap-3">
         <button onClick={() => setRunning(!running)} className="px-6 py-3 rounded-2xl bg-[#7f5af0] font-black">{running ? 'إيقاف' : 'ابدأ 60 ثانية'}</button>
-        <button onClick={() => { setListIdx((i) => (i + 1) % OSCAR_LISTS.length); setDone([]); setTime(60); setRunning(false); }} className="px-6 py-3 rounded-2xl bg-white/10 font-bold">قائمة جديدة</button>
+        <button onClick={() => { sfx.correct(); setDone([...done, list[wordIdx % list.length]]); const n = wordIdx + 1; setWordIdx(n); pushWord(n); }} className="px-6 py-3 rounded-2xl bg-[#00f5d4] text-[#0f0e17] font-black">صح (+1 والتالية)</button>
+        <button onClick={() => { const n = wordIdx + 1; setWordIdx(n); pushWord(n); }} className="px-6 py-3 rounded-2xl bg-white/10 font-bold">تخطي</button>
+        <button onClick={() => { setListIdx((i) => (i + 1) % OSCAR_LISTS.length); setDone([]); setWordIdx(0); setTime(60); setRunning(false); }} className="px-6 py-3 rounded-2xl bg-white/10 font-bold">قائمة جديدة</button>
       </div>
       <div className="flex justify-center gap-3">
         <button onClick={() => addScore('team1', done.length)} className="px-4 py-2 rounded-xl bg-[#00f5d4]/20 text-[#00f5d4] text-xs font-bold">إضافة {done.length} لـ {roomData.team1Name}</button>
@@ -1086,14 +1595,25 @@ function GameOscar({ addScore, roomData }) {
   );
 }
 
-function GameHidden({ addScore, roomData }) {
+// ============================================================================
+// #6 HIDDEN (جرس يقفّل على الكل • قفل بعد الخطأ الأول)
+// ============================================================================
+function GameHidden({ addScore, roomData, updateRoom }) {
   const [idx, setIdx] = useState(0);
   const [openParts, setOpenParts] = useState([]);
   const [showAns, setShowAns] = useState(false);
   const p = HIDDEN_PROVERBS[idx];
+  const gs = roomData.gameState || {};
+
   return (
     <div className="bg-[#16161a] border border-white/10 rounded-3xl p-6 space-y-5">
-      <div className="text-center"><span className="px-3 py-1 rounded-full bg-[#2cb67d]/20 text-[#2cb67d] text-xs font-bold">{p.type}</span></div>
+      {gs.buzzer && (
+        <div className="p-4 rounded-2xl bg-gradient-to-l from-[#ffbe0b] to-[#ff6b6b] text-[#0f0e17] font-black text-center flex flex-wrap items-center justify-center gap-3">
+          <span>أسرع ضغطة: {gs.buzzer.playerName}</span>
+          <button onClick={() => { addScore(gs.buzzer.team, 1); updateRoom({ gameState: { ...gs, buzzer: null } }); }} className="px-3 py-1 rounded-lg bg-[#0f0e17] text-[#00f5d4] text-xs">صح (+1)</button>
+          <button onClick={() => { sfx.wrong(); updateRoom({ gameState: { ...gs, lockedTeam: gs.buzzer.team, buzzer: null } }); }} className="px-3 py-1 rounded-lg bg-[#ff2e63] text-white text-xs">خطأ (قفل عليه)</button>
+        </div>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {p.parts.map((part, i) => (
           <div key={i} className="p-4 rounded-2xl bg-[#0f0e17] border border-white/10 flex flex-col justify-between gap-2">
@@ -1105,31 +1625,35 @@ function GameHidden({ addScore, roomData }) {
       {showAns && <div className="p-4 rounded-2xl bg-[#2cb67d]/20 border border-[#2cb67d] text-center text-2xl font-black text-[#2cb67d]">{p.answer}</div>}
       <div className="flex flex-wrap justify-center gap-3">
         <button onClick={() => setShowAns(true)} className="px-5 py-2.5 rounded-xl bg-[#2cb67d] text-[#0f0e17] font-black text-sm">كشف المثل كامل</button>
-        <button onClick={() => { setIdx((i) => (i + 1) % HIDDEN_PROVERBS.length); setOpenParts([]); setShowAns(false); }} className="px-5 py-2.5 rounded-xl bg-white/10 font-bold text-sm">مثل جديد</button>
-        <button onClick={() => addScore('team1', 1)} className="px-4 py-2 rounded-xl bg-[#00f5d4]/20 text-[#00f5d4] text-xs font-bold">+1 لـ {roomData.team1Name}</button>
-        <button onClick={() => addScore('team2', 1)} className="px-4 py-2 rounded-xl bg-[#ff2e63]/20 text-[#ff2e63] text-xs font-bold">+1 لـ {roomData.team2Name}</button>
+        <button onClick={() => updateRoom({ gameState: { ...gs, buzzer: null, lockedTeam: null } })} className="px-5 py-2.5 rounded-xl bg-white/10 font-bold text-sm">إعادة فتح الجرس</button>
+        <button onClick={() => { setIdx((i) => (i + 1) % HIDDEN_PROVERBS.length); setOpenParts([]); setShowAns(false); updateRoom({ gameState: { roundId: Date.now(), buzzer: null, lockedTeam: null } }); }} className="px-5 py-2.5 rounded-xl bg-white/10 font-bold text-sm">مثل جديد</button>
       </div>
     </div>
   );
 }
 
+// ============================================================================
+// #7 TELEPATHY
+// ============================================================================
 function GameTelepathy({ updateRoom, roomData, addScore }) {
   const [idx, setIdx] = useState(0);
-  const [reveal, setReveal] = useState(false);
   const p = TELEPATHY_PROMPTS[idx];
   const gs = roomData.gameState || {};
+  const revealed = gs.phase === 'revealed';
+  const subs = gs.submissions || {};
+
   return (
     <div className="bg-[#16161a] border border-white/10 rounded-3xl p-6 text-center space-y-5">
-      <div className="text-xs font-bold text-[#a855f7]">{p.mode === 'match' ? 'وضع: أنت معي ولا ضدي' : 'وضع: الاختلاف لا يفسد للود قضية'}</div>
+      <div className="text-xs font-bold text-[#a855f7]">{p.mode === 'match' ? 'وضع: معي' : 'وضع: ضدي'}</div>
       <div className="text-2xl sm:text-3xl font-black">{p.q}</div>
       <div className="flex justify-center gap-3">
-        <button onClick={() => { setReveal(false); updateRoom({ gameState: { prompt: p.q, ans1: '', ans2: '' } }); }} className="px-5 py-2.5 rounded-xl bg-[#a855f7] font-black text-sm">إرسال السؤال للجوالات</button>
-        <button onClick={() => { sfx.reveal(); setReveal(true); }} className="px-5 py-2.5 rounded-xl bg-[#ffbe0b] text-[#0f0e17] font-black text-sm">كشف الإجابات</button>
-        <button onClick={() => { setIdx((i) => (i + 1) % TELEPATHY_PROMPTS.length); setReveal(false); }} className="px-5 py-2.5 rounded-xl bg-white/10 font-bold text-sm">التالي</button>
+        <button onClick={() => updateRoom({ gameState: { roundId: Date.now(), prompt: p.q, phase: 'open', submissions: {} } })} className="px-5 py-2.5 rounded-xl bg-[#a855f7] font-black text-sm">إرسال السؤال للجوالات</button>
+        <button onClick={() => { sfx.reveal(); updateRoom({ gameState: { ...gs, phase: 'revealed' } }); }} className="px-5 py-2.5 rounded-xl bg-[#ffbe0b] text-[#0f0e17] font-black text-sm">كشف الإجابات</button>
+        <button onClick={() => setIdx((i) => (i + 1) % TELEPATHY_PROMPTS.length)} className="px-5 py-2.5 rounded-xl bg-white/10 font-bold text-sm">التالي</button>
       </div>
       <div className="grid grid-cols-2 gap-4">
-        <div className="p-5 rounded-2xl bg-[#0f0e17] border border-[#00f5d4]/30"><div className="text-xs text-[#00f5d4]">{roomData.team1Name}</div><div className="text-xl font-black">{reveal ? (gs.ans1 || 'لم يُرسل') : gs.ans1 ? 'جاهز ✓' : '...'}</div></div>
-        <div className="p-5 rounded-2xl bg-[#0f0e17] border border-[#ff2e63]/30"><div className="text-xs text-[#ff2e63]">{roomData.team2Name}</div><div className="text-xl font-black">{reveal ? (gs.ans2 || 'لم يُرسل') : gs.ans2 ? 'جاهز ✓' : '...'}</div></div>
+        <div className="p-5 rounded-2xl bg-[#0f0e17] border border-[#00f5d4]/30"><div className="text-xs text-[#00f5d4]">{roomData.team1Name}</div><div className="text-xl font-black">{revealed ? (subs.team1 || 'لم يُرسل') : subs.team1 ? 'جاهز ✓' : '...'}</div></div>
+        <div className="p-5 rounded-2xl bg-[#0f0e17] border border-[#ff2e63]/30"><div className="text-xs text-[#ff2e63]">{roomData.team2Name}</div><div className="text-xl font-black">{revealed ? (subs.team2 || 'لم يُرسل') : subs.team2 ? 'جاهز ✓' : '...'}</div></div>
       </div>
       <div className="flex justify-center gap-3">
         <button onClick={() => addScore('team1', 1)} className="px-4 py-2 rounded-xl bg-[#00f5d4]/20 text-[#00f5d4] text-xs font-bold">+1 لـ {roomData.team1Name}</button>
@@ -1139,10 +1663,17 @@ function GameTelepathy({ updateRoom, roomData, addScore }) {
   );
 }
 
-function GameDistribute({ updateRoom, roomData }) {
+// ============================================================================
+// #8 DISTRIBUTE (احتساب تلقائي للـ 10 عملات)
+// ============================================================================
+function GameDistribute({ updateRoom, roomData, addScore }) {
   const [idx, setIdx] = useState(0);
   const [reveal, setReveal] = useState(false);
   const r = DISTRIBUTE_ROUNDS[idx];
+  const subs = roomData.gameState?.submissions || {};
+  const t1Pts = subs.team1 ? subs.team1[r.correctIndex] || 0 : 0;
+  const t2Pts = subs.team2 ? subs.team2[r.correctIndex] || 0 : 0;
+
   return (
     <div className="bg-[#16161a] border border-white/10 rounded-3xl p-6 space-y-5 text-center">
       <div className="text-xl sm:text-2xl font-black">{r.q}</div>
@@ -1150,39 +1681,62 @@ function GameDistribute({ updateRoom, roomData }) {
         {r.options.map((opt, i) => <div key={i} className={`p-3 rounded-xl border text-xs font-bold ${reveal && i === r.correctIndex ? 'bg-[#00f5d4]/20 border-[#00f5d4] text-[#00f5d4]' : 'bg-[#0f0e17] border-white/10'}`}>{opt}</div>)}
       </div>
       <div className="flex flex-wrap justify-center gap-3">
-        <button onClick={() => { setReveal(false); updateRoom({ gameState: { roundIndex: idx, options: r.options, coins1: [], coins2: [] } }); }} className="px-5 py-2.5 rounded-xl bg-[#f59e0b] text-[#0f0e17] font-black text-sm">إرسال الخيارات للجوالات</button>
-        <button onClick={() => { sfx.reveal(); setReveal(true); }} className="px-5 py-2.5 rounded-xl bg-[#00f5d4] text-[#0f0e17] font-black text-sm">كشف الإجابة</button>
+        <button onClick={() => { setReveal(false); updateRoom({ gameState: { roundId: Date.now(), options: r.options, locked: false, submissions: {} } }); }} className="px-5 py-2.5 rounded-xl bg-[#f59e0b] text-[#0f0e17] font-black text-sm">إرسال الخيارات للجوالات</button>
+        <button onClick={() => { sfx.reveal(); setReveal(true); updateRoom({ gameState: { ...roomData.gameState, locked: true } }); }} className="px-5 py-2.5 rounded-xl bg-[#00f5d4] text-[#0f0e17] font-black text-sm">كشف الإجابة واحتساب</button>
         <button onClick={() => { setIdx((i) => (i + 1) % DISTRIBUTE_ROUNDS.length); setReveal(false); }} className="px-5 py-2.5 rounded-xl bg-white/10 font-bold text-sm">الجولة التالية</button>
       </div>
+      {reveal && (
+        <div className="flex justify-center gap-4 pt-2">
+          <button onClick={() => addScore('team1', t1Pts)} className="px-4 py-2 rounded-xl bg-[#00f5d4]/20 text-[#00f5d4] text-xs font-bold">إضافة {t1Pts} لـ {roomData.team1Name}</button>
+          <button onClick={() => addScore('team2', t2Pts)} className="px-4 py-2 rounded-xl bg-[#ff2e63]/20 text-[#ff2e63] text-xs font-bold">إضافة {t2Pts} لـ {roomData.team2Name}</button>
+        </div>
+      )}
     </div>
   );
 }
 
-function GamePharaoh({ updateRoom, roomData }) {
+// ============================================================================
+// #9 PHARAOH (مشاركة جماعية للأربعة • عرض الفارق)
+// ============================================================================
+function GamePharaoh({ updateRoom, roomData, addScore }) {
   const [idx, setIdx] = useState(0);
   const [reveal, setReveal] = useState(false);
   const q = PHARAOH_QUESTIONS[idx];
-  const gs = roomData.gameState || {};
+  const entries = Object.values(roomData.gameState?.submissions || {});
+
   return (
     <div className="bg-[#16161a] border border-white/10 rounded-3xl p-6 text-center space-y-5">
       <div className="text-2xl font-black">{q.q}</div>
       <div className="flex justify-center gap-3">
-        <button onClick={() => { setReveal(false); updateRoom({ gameState: { question: q.q, guess1: null, guess2: null } }); }} className="px-5 py-2.5 rounded-xl bg-[#38bdf8] text-[#0f0e17] font-black text-sm">إرسال للجوالات</button>
-        <button onClick={() => { sfx.reveal(); setReveal(true); }} className="px-5 py-2.5 rounded-xl bg-[#ffbe0b] text-[#0f0e17] font-black text-sm">كشف الإجابة</button>
+        <button onClick={() => { setReveal(false); updateRoom({ gameState: { roundId: Date.now(), question: q.q, locked: false, submissions: {} } }); }} className="px-5 py-2.5 rounded-xl bg-[#38bdf8] text-[#0f0e17] font-black text-sm">إرسال للجميع</button>
+        <button onClick={() => { sfx.reveal(); setReveal(true); updateRoom({ gameState: { ...roomData.gameState, locked: true } }); }} className="px-5 py-2.5 rounded-xl bg-[#ffbe0b] text-[#0f0e17] font-black text-sm">كشف الأرقام والفارق</button>
         <button onClick={() => { setIdx((i) => (i + 1) % PHARAOH_QUESTIONS.length); setReveal(false); }} className="px-5 py-2.5 rounded-xl bg-white/10 font-bold text-sm">التالي</button>
       </div>
       {reveal && <div className="text-4xl font-black text-[#00f5d4]">الجواب الصحيح: {q.answer}</div>}
-      <div className="grid grid-cols-2 gap-4">
-        <div className="p-4 rounded-2xl bg-[#0f0e17] border border-[#00f5d4]/30"><div className="text-xs text-[#00f5d4]">{roomData.team1Name}</div><div className="text-2xl font-black">{gs.guess1 ?? '...'}</div></div>
-        <div className="p-4 rounded-2xl bg-[#0f0e17] border border-[#ff2e63]/30"><div className="text-xs text-[#ff2e63]">{roomData.team2Name}</div><div className="text-2xl font-black">{gs.guess2 ?? '...'}</div></div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+        {entries.map((e, i) => (
+          <div key={i} className="p-4 rounded-2xl bg-[#0f0e17] border border-white/10">
+            <div className={`text-xs font-bold ${e.team === 'team1' ? 'text-[#00f5d4]' : 'text-[#ff2e63]'}`}>{e.name}</div>
+            <div className="text-2xl font-black">{reveal ? e.value : '✓'}</div>
+            {reveal && <div className="text-[11px] text-white/50">الفارق: {Math.abs(e.value - q.answer)}</div>}
+          </div>
+        ))}
+      </div>
+      <div className="flex justify-center gap-3">
+        <button onClick={() => addScore('team1', 1)} className="px-4 py-2 rounded-xl bg-[#00f5d4]/20 text-[#00f5d4] text-xs font-bold">+1 لـ {roomData.team1Name}</button>
+        <button onClick={() => addScore('team2', 1)} className="px-4 py-2 rounded-xl bg-[#ff2e63]/20 text-[#ff2e63] text-xs font-bold">+1 لـ {roomData.team2Name}</button>
       </div>
     </div>
   );
 }
 
-function GameShakhlel({ updateRoom }) {
+// ============================================================================
+// #10 SHAKHLEL
+// ============================================================================
+function GameShakhlel({ updateRoom, roomData, addScore }) {
   const [idx, setIdx] = useState(0);
   const q = SHAKHLEL_QUESTIONS[idx];
+  const subs = roomData.gameState?.submissions || {};
   return (
     <div className="bg-[#16161a] border border-white/10 rounded-3xl p-6 text-center space-y-5">
       <div className="text-2xl font-black">{q.q}</div>
@@ -1190,47 +1744,59 @@ function GameShakhlel({ updateRoom }) {
         {q.options.map((o, i) => <div key={i} className="p-3 rounded-xl bg-[#0f0e17] border border-white/10 text-sm font-bold">{o}</div>)}
       </div>
       <div className="flex justify-center gap-3">
-        <button onClick={() => updateRoom({ gameState: { question: q.q, options: q.options } })} className="px-5 py-2.5 rounded-xl bg-[#ec4899] font-black text-sm">إرسال للجوالات</button>
+        <button onClick={() => updateRoom({ gameState: { roundId: Date.now(), question: q.q, options: q.options, locked: false, submissions: {} } })} className="px-5 py-2.5 rounded-xl bg-[#ec4899] font-black text-sm">إرسال للجوالات</button>
         <button onClick={() => setIdx((i) => (i + 1) % SHAKHLEL_QUESTIONS.length)} className="px-5 py-2.5 rounded-xl bg-white/10 font-bold text-sm">سؤال جديد</button>
+      </div>
+      <div className="text-xs text-white/60">
+        {roomData.team1Name}: {subs.team1 ? 'أرسل ✓' : 'ينتظر'} • {roomData.team2Name}: {subs.team2 ? 'أرسل ✓' : 'ينتظر'}
+      </div>
+      <div className="flex justify-center gap-3">
+        <button onClick={() => addScore('team1', 1)} className="px-4 py-2 rounded-xl bg-[#00f5d4]/20 text-[#00f5d4] text-xs font-bold">+1 لـ {roomData.team1Name}</button>
+        <button onClick={() => addScore('team2', 1)} className="px-4 py-2 rounded-xl bg-[#ff2e63]/20 text-[#ff2e63] text-xs font-bold">+1 لـ {roomData.team2Name}</button>
       </div>
     </div>
   );
 }
 
-function GameSilent({ addScore, roomData }) {
+// ============================================================================
+// #11 SILENT (قرعة • اختيار النمط من جوال الممثل • كلمة سرية)
+// ============================================================================
+function GameSilent({ addScore, roomData, players, updateRoom }) {
   const [idx, setIdx] = useState(0);
-  const [mode, setMode] = useState(null);
-  const [time, setTime] = useState(20);
   const [running, setRunning] = useState(false);
+  const gs = roomData.gameState || {};
 
   useEffect(() => {
     if (!running) return;
-    if (time <= 0) { setRunning(false); sfx.buzzer(); return; }
-    const t = setTimeout(() => setTime((s) => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [running, time]);
+    const t = gs.time ?? 20;
+    if (t <= 0) { setRunning(false); sfx.buzzer(); return; }
+    const timer = setTimeout(() => updateRoom({ gameState: { ...gs, time: t - 1 } }), 1000);
+    return () => clearTimeout(timer);
+  }, [running, gs, updateRoom]);
 
   return (
-    <div className="bg-[#16161a] border border-white/10 rounded-3xl p-6 text-center space-y-6">
-      {!mode ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-lg mx-auto">
-          <button onClick={() => { setMode('normal'); setTime(45); sfx.click(); }} className="p-6 rounded-2xl bg-[#10b981]/20 border border-[#10b981] font-black text-lg text-[#10b981]">عادي (نقطة واحدة)</button>
-          <button onClick={() => { setMode('risk'); setTime(20); sfx.buzzer(); }} className="p-6 rounded-2xl bg-[#ff2e63]/20 border border-[#ff2e63] font-black text-lg text-[#ff2e63]">مخاطرة (20 ثانية • نقطتين!)</button>
-        </div>
-      ) : (
-        <div className="space-y-5">
-          <div className="text-5xl font-black text-[#ffbe0b]">{time}s</div>
-          <div className="p-8 rounded-3xl bg-[#0f0e17] border border-white/10 text-4xl font-black">{SILENT_PROMPTS[idx]}</div>
-          <div className="flex justify-center gap-3">
-            <button onClick={() => setRunning(!running)} className="px-6 py-3 rounded-2xl bg-[#7f5af0] font-black">{running ? 'إيقاف' : 'ابدأ المؤقت'}</button>
-            <button onClick={() => { setIdx((i) => (i + 1) % SILENT_PROMPTS.length); setMode(null); setRunning(false); }} className="px-6 py-3 rounded-2xl bg-white/10 font-bold">جولة جديدة</button>
-          </div>
-          <div className="flex justify-center gap-3">
-            <button onClick={() => addScore('team1', mode === 'risk' ? 2 : 1)} className="px-4 py-2 rounded-xl bg-[#00f5d4]/20 text-[#00f5d4] text-xs font-bold">+{mode === 'risk' ? 2 : 1} لـ {roomData.team1Name}</button>
-            <button onClick={() => addScore('team2', mode === 'risk' ? 2 : 1)} className="px-4 py-2 rounded-xl bg-[#ff2e63]/20 text-[#ff2e63] text-xs font-bold">+{mode === 'risk' ? 2 : 1} لـ {roomData.team2Name}</button>
-          </div>
-        </div>
-      )}
+    <div className="bg-[#16161a] border border-white/10 rounded-3xl p-6 text-center space-y-5">
+      <RandomPicker
+        players={players}
+        count={1}
+        label="قرعة لاختيار الممثل"
+        onPicked={(p) => {
+          setRunning(false);
+          updateRoom({ gameState: { roundId: Date.now(), actorId: p[0].id, actorName: p[0].name, mode: null, word: SILENT_PROMPTS[idx] } });
+        }}
+      />
+      <div className="text-lg font-black text-[#ffbe0b]">
+        الممثل: {gs.actorName || 'بانتظار القرعة'} • النمط: {gs.mode === 'risk' ? 'مخاطرة (نقطتان)' : gs.mode === 'normal' ? 'عادي (نقطة)' : 'يختاره الممثل من جواله...'}
+      </div>
+      {gs.mode && <div className="text-5xl font-black text-[#00f5d4]">{gs.time ?? 20}s</div>}
+      <div className="flex justify-center gap-3">
+        <button disabled={!gs.mode} onClick={() => setRunning(!running)} className="px-6 py-3 rounded-2xl bg-[#7f5af0] font-black disabled:opacity-40">{running ? 'إيقاف' : 'ابدأ المؤقت'}</button>
+        <button onClick={() => { setIdx((i) => (i + 1) % SILENT_PROMPTS.length); setRunning(false); updateRoom({ gameState: { roundId: Date.now(), mode: null } }); }} className="px-6 py-3 rounded-2xl bg-white/10 font-bold">جولة جديدة</button>
+      </div>
+      <div className="flex justify-center gap-3">
+        <button onClick={() => addScore('team1', gs.mode === 'risk' ? 2 : 1)} className="px-4 py-2 rounded-xl bg-[#00f5d4]/20 text-[#00f5d4] text-xs font-bold">نجح {roomData.team1Name} (+{gs.mode === 'risk' ? 2 : 1})</button>
+        <button onClick={() => addScore('team2', gs.mode === 'risk' ? 2 : 1)} className="px-4 py-2 rounded-xl bg-[#ff2e63]/20 text-[#ff2e63] text-xs font-bold">نجح {roomData.team2Name} (+{gs.mode === 'risk' ? 2 : 1})</button>
+      </div>
     </div>
   );
 }
